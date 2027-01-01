@@ -8,7 +8,7 @@
 #include "boost/lexical_cast.hpp"
 #endif
 
-#include <fmt/core.h> // for fmt::format
+#include <fmt/core.h>
 
 #include "rational.h"
 
@@ -78,26 +78,12 @@ rational_t digits_to_integer(const std::string &s) {
 
 } // namespace
 
-rational::rational() : numerator_(0), denominator_(1) {}
-
-rational::rational(int numerator) {
-  numerator_ = numerator;
-  denominator_ = 1;
-}
-
-rational::rational(rational_t numerator) {
-  numerator_ = numerator;
-  denominator_ = 1;
-}
+rational::rational(rational_t numerator) : numerator_(numerator) {}
 
 rational::rational(rational_t numerator, rational_t denominator)
     : numerator_(numerator), denominator_(denominator) {
   reduce();
 }
-
-rational_t rational::numerator() const { return numerator_; }
-
-rational_t rational::denominator() const { return denominator_; }
 
 double rational::to_double() const {
   return static_cast<double>(numerator()) / static_cast<double>(denominator());
@@ -112,8 +98,6 @@ std::string rational::to_decimal(int decimals) const {
   return is_exact ? fmt::format("{:.{}f}", to_double(), decimals)
                   : fmt::format("{}", to_double());
 }
-
-rational operator+(rational rhs) { return rhs; }
 
 rational operator-(rational rhs) {
   return rational(-rhs.numerator(), rhs.denominator());
@@ -147,26 +131,18 @@ rational &rational::operator/=(const rational &rhs) {
 }
 
 std::string rational::str(bool sign) const {
-  std::string s;
-  if (numerator_ == 0) {
-    s = "0";
-  } else {
-    if (sign and (numerator_ > 0)) {
-      s = '+';
-    }
-    if (denominator_ == 1) {
-      if (numerator_ == -1) {
-        s += "-";
-      } else {
-        if (numerator_ != 1) {
-          s += to_string(numerator_);
-        }
-      }
-    } else {
-      s += to_string(numerator_) + "/" + to_string(denominator_);
-    }
+  const std::string plus = sign and numerator_ > 0 ? "+" : "";
+  if (denominator_ != 1) {
+    return plus + to_string(numerator_) + "/" + to_string(denominator_);
   }
-  return s;
+  // 1 and -1 are represented only by a sign
+  if (numerator_ == 1) {
+    return plus;
+  }
+  if (numerator_ == -1) {
+    return "-";
+  }
+  return plus + to_string(numerator_);
 }
 
 std::string rational::repr() const {
@@ -175,32 +151,23 @@ std::string rational::repr() const {
 }
 
 std::string rational::latex(bool first) const {
-  std::string s;
-  if (numerator_ == 0) {
-    s = "0";
-  } else {
-    if (denominator_ == 1) {
-      if (numerator_ == 1) {
-        s += "+";
-      } else if (numerator_ == -1) {
-        s += "-";
-      } else {
-        s += (first or numerator_ < 0) ? "" : "+";
-        s += to_string(numerator_);
-      }
-    } else {
-      rational_t magnitude = numerator_;
-      if (numerator_ > 0) {
-        s += "+";
-      } else {
-        s += "-";
-        magnitude = -magnitude;
-      }
-      s += "\\frac{" + to_string(magnitude) + "}{" + to_string(denominator_) +
-           "}";
+  if (denominator_ != 1) {
+    rational_t magnitude = numerator_;
+    if (numerator_ < 0) {
+      magnitude = -magnitude;
     }
+    return fmt::format("{}\\frac{{{}}}{{{}}}", numerator_ < 0 ? '-' : '+',
+                       to_string(magnitude), to_string(denominator_));
   }
-  return s;
+  // 1 and -1 are represented only by a sign
+  if (numerator_ == 1) {
+    return "+";
+  }
+  if (numerator_ == -1) {
+    return "-";
+  }
+  const bool has_plus = not first and numerator_ > 0;
+  return (has_plus ? "+" : "") + to_string(numerator_);
 }
 
 rational operator+(rational lhs, const rational &rhs) {
@@ -223,20 +190,8 @@ rational operator/(rational lhs, const rational &rhs) {
   return lhs;
 }
 
-bool operator==(const rational &lhs, const rational &rhs) {
-  if ((lhs.numerator() == 0) and (rhs.numerator() == 0))
-    return true;
-  return ((lhs.numerator() == rhs.numerator()) and
-          (lhs.denominator() == rhs.denominator()));
-}
-
-bool operator!=(const rational &lhs, const rational &rhs) {
-  return (not(lhs == rhs));
-}
-
 std::ostream &operator<<(std::ostream &os, const rational &rhs) {
-  os << rhs.str(false);
-  return os;
+  return os << rhs.str();
 }
 
 void rational::reduce() {
@@ -256,40 +211,26 @@ void rational::reduce() {
 }
 
 rational make_rational_from_str(const std::string &s) {
-  std::smatch sm;
-  static const std::regex factor_re(R"(\s*([+-])?\s*(\d*)?(\/)?(\d*)?\s*)");
-  auto m = std::regex_match(s, sm, factor_re);
-  if (not m) {
+  // an optional sign, followed by an optional integer or fraction
+  static const std::regex rational_re(
+      R"(\s*([+-])?\s*(?:(\d+)(?:\/(\d+))?)?\s*)");
+  std::smatch match;
+  if (not std::regex_match(s, match, rational_re)) {
     throw std::runtime_error("\nCould not convert the string " + s +
                              " to a rational object");
   }
-  std::string sign = sm[1];
-  std::string numerator_str = sm[2];
-  std::string division = sm[3];
-  std::string denominator_str = sm[4];
-  rational_t numerator = 1, denominator = 1;
-  if (sign == "-") {
-    numerator *= -1;
-  }
-  // if we have a division sign
-  if (division.size() != 0) {
-    // make sure there is a numerator
-    if ((numerator_str.size() == 0) or (denominator_str.size() == 0))
-      throw std::runtime_error("\nCould not convert the string " + s +
-                               " to a rational object");
-  }
-  if (numerator_str.size() > 0) {
-    numerator *= digits_to_integer(numerator_str);
-  }
-  if ((division == "/") and (denominator_str.size() > 0)) {
-    denominator *= digits_to_integer(denominator_str);
-  }
-  return rational(numerator, denominator);
+  // a missing number is equal to one
+  auto to_integer = [](const std::ssub_match &digits) {
+    return digits.matched ? digits_to_integer(digits) : rational_t(1);
+  };
+  const rational result(to_integer(match[2]), to_integer(match[3]));
+  return match[1] == "-" ? -result : result;
 }
 
-/// return true if boost rational is used
+bool use_boost_1024_int() {
 #if USE_BOOST_1024_INT
-bool use_boost_1024_int() { return true; }
+  return true;
 #else
-bool use_boost_1024_int() { return false; }
+  return false;
 #endif
+}

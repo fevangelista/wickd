@@ -1,6 +1,8 @@
 #pragma once
 
 #include <map>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "equation.h"
@@ -12,24 +14,22 @@
 /// A class to represent an algebraic expression
 class Expression : public Algebra<Expression, SymbolicTerm, scalar_t> {
 public:
-  // ==> Constructor <==
-  Expression();
-
   // ==> Class public interface <==
 
   /// Canonicalize this sum
   Expression &canonicalize();
 
   /// Reindex this sum
-  Expression &reindex(index_map_t &idx_map);
-
-  /// Compare this expression to another one
-  bool operator==(const Expression &other);
+  Expression &reindex(const index_map_t &idx_map);
 
   Expression adjoint() const;
 
   /// Return a string representation
   std::string str() const;
+
+  /// Return a detailed representation that shows all the properties of the
+  /// terms, one per line
+  std::string repr() const;
 
   /// Return a LaTeX representation
   std::string latex(const std::string &sep = " \\\\ \n") const;
@@ -47,13 +47,6 @@ public:
   /// represent different spin orbitals
   Expression
   vacuum_normal_ordered(bool only_same_index_contractions = false) const;
-
-  // /// @brief Return a normal ordered version of this expression
-  // /// @param only_same_index_contractions only contract operators with the
-  // same
-  // /// indices (default: false), in other words assume that different indices
-  // /// represent different spin orbitals
-  // Expression normal_ordered(bool only_same_index_contractions = false) const;
 
   bool is_vacuum_normal_ordered() const;
 

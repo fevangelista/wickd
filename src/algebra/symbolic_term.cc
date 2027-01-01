@@ -1,80 +1,39 @@
 #include <algorithm>
+#include <iterator>
+#include <ranges>
+#include <stdexcept>
 
-#include "helpers/combinatorics.h"
+#include <fmt/core.h>
+
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
-
-#include "term.h"
-
-using namespace std;
-
-SymbolicTerm::SymbolicTerm() {}
-
-SymbolicTerm::SymbolicTerm(bool normal_ordered,
-                           const std::vector<SQOperator> &operators,
-                           const std::vector<Tensor> &tensors)
-    : normal_ordered_(normal_ordered), operators_(operators),
-      tensors_(tensors) {}
-
-void SymbolicTerm::set_normal_ordered(bool val) { normal_ordered_ = val; }
-
-bool SymbolicTerm::is_labeled_normal_ordered() const { return normal_ordered_; }
+#include "symbolic_term.h"
 
 bool SymbolicTerm::is_vacuum_normal_ordered() const {
-  return std::is_sorted(operators_.begin(), operators_.end(),
-                        [](const SQOperator &a, const SQOperator &b) {
-                          // return a.normal_ordered_less(b);
-                          return a < b;
-                        });
+  return std::ranges::is_sorted(operators_);
 }
 
 bool SymbolicTerm::is_creation_then_annihilation() const {
-  return std::is_sorted(operators_.begin(), operators_.end(),
-                        [](const SQOperator &a, const SQOperator &b) {
-                          return b.is_creation() < a.is_creation();
-                        });
-}
-
-void SymbolicTerm::set(const std::vector<SQOperator> &ops) { operators_ = ops; }
-
-void SymbolicTerm::set(const Product<SQOperator> &op) { operators_ = op; }
-
-void SymbolicTerm::add(const SQOperator &op) { operators_.push_back(op); }
-
-void SymbolicTerm::add(const std::vector<SQOperator> &ops) {
-  auto product = Product<SQOperator>(ops);
-  add(product);
-}
-
-void SymbolicTerm::add(const Product<SQOperator> &ops) {
-  for (const auto &op : ops) {
-    add(op);
-  }
-}
-
-void SymbolicTerm::add(const Tensor &tensor) { tensors_.push_back(tensor); }
-
-std::int64_t SymbolicTerm::nops() const {
-  return static_cast<std::int64_t>(operators_.size());
+  return std::ranges::is_partitioned(operators_, &SQOperator::is_creation);
 }
 
 SymbolicTerm SymbolicTerm::adjoint() const {
   SymbolicTerm result;
-  result.set_normal_ordered(normal_ordered_);
+  result.normal_ordered_ = normal_ordered_;
+  result.operators_ = operators_.adjoint();
   for (const auto &tensor : tensors_) {
     result.add(tensor.adjoint());
   }
-  result.add(operators_.adjoint());
   return result;
 }
 
 SymbolicTerm &SymbolicTerm::operator*=(const SymbolicTerm &rhs) {
-  const auto [ops, normal_ordered] = operator_product(*this, rhs);
-  for (const auto &tensor : rhs.tensors_) {
-    add(tensor);
+  if (normal_ordered_ or rhs.normal_ordered_) {
+    throw std::runtime_error("Multiplication of symbolic terms that are normal "
+                             "ordered is not (yet) implemented.");
   }
-  operators_ = ops;
+  operators_ *= rhs.operators_;
+  tensors_.insert(tensors_.end(), rhs.tensors_.begin(), rhs.tensors_.end());
   return *this;
 }
 
@@ -83,19 +42,7 @@ SymbolicTerm operator*(SymbolicTerm lhs, const SymbolicTerm &rhs) {
   return lhs;
 }
 
-// std::vector<Index> SymbolicTerm::indices() const {
-//   std::vector<Index> result;
-//   for (const auto &t : tensors_) {
-//     const auto t_idx = t.indices();
-//     result.insert(result.end(), t_idx.begin(), t_idx.end());
-//   }
-//   for (const auto &op : operators_) {
-//     result.push_back(op.index());
-//   }
-//   return result;
-// }
-
-void SymbolicTerm::reindex(index_map_t &idx_map) {
+void SymbolicTerm::reindex(const index_map_t &idx_map) {
   for (auto &t : tensors_) {
     t.reindex(idx_map);
   }
@@ -104,113 +51,107 @@ void SymbolicTerm::reindex(index_map_t &idx_map) {
   }
 }
 
-void SymbolicTerm::sort_tensors() {
-  std::sort(tensors_.begin(), tensors_.end());
+void SymbolicTerm::sort_tensors() { std::ranges::sort(tensors_); }
+
+int SymbolicTerm::canonicalize() {
+  sort_tensors_by_connectivity();
+  relabel_indices();
+
+  int sign = 1;
+  for (auto &tensor : tensors_) {
+    sign *= tensor.canonicalize();
+  }
+  // do not sort the operators if this changes the value of the product
+  if (normal_ordered_ or can_reorder_operators()) {
+    sign *= canonicalize_sqops(operators_);
+  }
+  return sign;
 }
 
-/// Return true if a product of operators that is not normal ordered can be
-/// reordered without generating contractions. This is not possible if an
-/// annihilation operator precedes a creation operator that acts on the same
-/// space
-static bool can_reorder(const Product<SQOperator> &ops) {
-  for (auto left = ops.begin(); left != ops.end(); ++left) {
-    if (left->is_creation()) {
+void SymbolicTerm::sort_tensors_by_connectivity() {
+  // The properties used to sort the tensors, from the most to the least
+  // important. The last one depends on the names of the indices, so it is used
+  // only if all the others are equal
+  struct Score {
+    std::string label;
+    int rank;
+    std::vector<int> num_lower;
+    std::vector<int> num_upper;
+    connectivity_t lower_connectivity;
+    connectivity_t upper_connectivity;
+    Tensor tensor;
+    auto operator<=>(const Score &) const = default;
+  };
+
+  std::vector<Score> scores;
+  for (const auto &tensor : tensors_) {
+    scores.push_back({.label = tensor.label(),
+                      .rank = tensor.rank(),
+                      .num_lower = num_indices_per_space(tensor.lower()),
+                      .num_upper = num_indices_per_space(tensor.upper()),
+                      .lower_connectivity = tensor_connectivity(tensor, false),
+                      .upper_connectivity = tensor_connectivity(tensor, true),
+                      .tensor = tensor});
+  }
+  std::ranges::sort(scores);
+
+  tensors_.clear();
+  for (auto &score : scores) {
+    tensors_.push_back(std::move(score.tensor));
+  }
+}
+
+SymbolicTerm::connectivity_t
+SymbolicTerm::tensor_connectivity(const Tensor &t, bool upper) const {
+  connectivity_t result;
+  auto indices = upper ? t.upper() : t.lower();
+  std::ranges::sort(indices);
+  for (const auto &tensor : tensors_) {
+    if (t == tensor) {
       continue;
     }
-    if (std::any_of(left, ops.end(), [left](const SQOperator &right) {
-          return right.is_creation() and right.space() == left->space();
-        })) {
-      return false;
-    }
+    auto other_indices = upper ? tensor.lower() : tensor.upper();
+    std::ranges::sort(other_indices);
+
+    std::vector<Index> common_indices;
+    std::ranges::set_intersection(indices, other_indices,
+                                  std::back_inserter(common_indices));
+    result.emplace_back(tensor.label(), num_indices_per_space(common_indices));
   }
-  return true;
+  std::ranges::sort(result);
+  return result;
 }
 
-scalar_t SymbolicTerm::canonicalize() {
-  scalar_t factor(1);
-
-  // 1. Sort the tensors according to a score function
-  using score_t =
-      std::tuple<std::string, int, std::vector<int>, std::vector<int>,
-                 std::vector<std::pair<std::string, std::vector<int>>>,
-                 std::vector<std::pair<std::string, std::vector<int>>>, Tensor>;
-
-  std::vector<score_t> scores;
-
-  WPRINT(std::cout << "\n Canonicalizing: " << str() << std::endl;);
-
-  for (const auto &tensor : tensors_) {
-    // a) label
-    const std::string &label = tensor.label();
-
-    // b) rank
-    auto rank = tensor.rank();
-
-    // c) number of indices per space
-    std::vector<int> num_low = num_indices_per_space(tensor.lower());
-    std::vector<int> num_upp = num_indices_per_space(tensor.upper());
-
-    // d) connectivity of lower indices
-    auto lower_conn = tensor_connectivity(tensor, false);
-
-    // d) connectivity of upper indices
-    auto upper_conn = tensor_connectivity(tensor, true);
-
-    // e) store the score
-    scores.push_back(std::make_tuple(label, rank, num_low, num_upp, lower_conn,
-                                     upper_conn, tensor));
-    WPRINT(
-        std::cout << "\nScore = " << label << " " << rank << " ";
-        PRINT_ELEMENTS(num_low); std::cout << " "; PRINT_ELEMENTS(num_upp);
-        std::cout << " "; for (const auto &str_vec : lower_conn) {
-          std::cout << str_vec.first << " ";
-          PRINT_ELEMENTS(str_vec.second);
-        } for (const auto &str_vec : upper_conn) {
-          std::cout << " " << str_vec.first << " ";
-          PRINT_ELEMENTS(str_vec.second);
-        });
-  }
-
-  // sort and rearrange tensors
-  std::sort(scores.begin(), scores.end());
-  tensors_.clear();
-  for (const auto &score : scores) {
-    tensors_.push_back(std::get<6>(score));
-  }
-
-  // 2. Relabel indices of tensors and operators
-  // vector to keep track of how many indices in each space
+void SymbolicTerm::relabel_indices() {
+  // The number of indices assigned in each space. The indices shared with an
+  // operator are numbered from zero, and the others start after them
   std::vector<int> sqop_index_count(orbital_subspaces->num_spaces(), 0);
-  // vector to keep track of how many indices in each space
   std::vector<int> tens_index_count(orbital_subspaces->num_spaces(), 0);
-  index_map_t index_map;
-  ankerl::unordered_dense::map<Index, bool> is_operator_index;
 
   // a. Find the indices of the operators. An index that is not on any tensor is
   // not relabeled, so the new indices must be different from it
+  std::vector<Index> operator_indices;
   std::vector<Index> fixed_indices;
   for (const auto &sqop : operators_) {
-    orbital_subspaces->check_space(sqop.index().space());
-    tens_index_count[sqop.index().space()] += 1;
-    is_operator_index[sqop.index()] = true;
-    const bool is_on_tensor = std::any_of(
-        tensors_.begin(), tensors_.end(), [&sqop](const Tensor &tensor) {
+    orbital_subspaces->check_space(sqop.space());
+    tens_index_count[sqop.space()] += 1;
+    operator_indices.push_back(sqop.index());
+    if (std::ranges::none_of(tensors_, [&sqop](const Tensor &tensor) {
           return contains(tensor.lower(), sqop.index()) or
                  contains(tensor.upper(), sqop.index());
-        });
-    if (not is_on_tensor) {
+        })) {
       fixed_indices.push_back(sqop.index());
     }
   }
 
   // b. Assign indices to tensors and operators
+  index_map_t index_map;
   auto relabel = [&](const Index &index) {
-    if (index_map.count(index) > 0) {
+    if (index_map.contains(index)) {
       return;
     }
-    // is this index shared with an operator?
-    auto &index_count = is_operator_index.count(index) > 0 ? sqop_index_count
-                                                           : tens_index_count;
+    auto &index_count =
+        contains(operator_indices, index) ? sqop_index_count : tens_index_count;
     const int s = index.space();
     Index new_index(s, index_count[s]++);
     while (contains(fixed_indices, new_index)) {
@@ -219,109 +160,24 @@ scalar_t SymbolicTerm::canonicalize() {
     index_map[index] = new_index;
   };
   for (const auto &tensor : tensors_) {
-    for (const auto &l : tensor.lower()) {
-      relabel(l);
-    }
-    for (const auto &u : tensor.upper()) {
-      relabel(u);
-    }
+    std::ranges::for_each(tensor.lower(), relabel);
+    std::ranges::for_each(tensor.upper(), relabel);
   }
-  // reindex the tensor
   reindex(index_map);
-
-  // 3. Sort tensor indices according to canonical form
-  for (auto &tensor : tensors_) {
-    factor *= tensor.canonicalize();
-  }
-
-  // 4. Sort operators according to canonical form, unless this changes the
-  // value of the product
-  if (normal_ordered_ or can_reorder(operators_)) {
-    factor *= canonicalize_sqops(operators_, false);
-  }
-
-  WPRINT(std::cout << "\n  " << str();)
-
-  return factor;
 }
 
-std::pair<Product<SQOperator>, bool>
-operator_product_1(const SymbolicTerm &lhs, const SymbolicTerm &rhs) {
-  // Case 1: both terms are normal ordered
-  const bool normal_ordered = false;
-  Product<SQOperator> result;
-  throw std::runtime_error("Multiplication of symbolic terms that are normal "
-                           "ordered is not (yet) implemented.");
-  return std::make_pair(result, normal_ordered);
-}
-
-std::pair<Product<SQOperator>, bool>
-operator_product_2(const SymbolicTerm &lhs, const SymbolicTerm &rhs) {
-  // Case 2: the left-hand side is normal ordered the right-hand side is not
-  const bool normal_ordered = false;
-  Product<SQOperator> result;
-  throw std::runtime_error("Multiplication of symbolic terms that are normal "
-                           "ordered is not (yet) implemented.");
-  return std::make_pair(result, normal_ordered);
-}
-std::pair<Product<SQOperator>, bool>
-operator_product_3(const SymbolicTerm &lhs, const SymbolicTerm &rhs) {
-  // Case 3: the right-hand side is normal ordered the left-hand side is not
-  const bool normal_ordered = false;
-  Product<SQOperator> result;
-  throw std::runtime_error("Multiplication of symbolic terms that are normal "
-                           "ordered is not (yet) implemented.");
-  return std::make_pair(result, normal_ordered);
-}
-
-std::pair<Product<SQOperator>, bool>
-operator_product_4(const SymbolicTerm &lhs, const SymbolicTerm &rhs) {
-  // Case 4: neither term is normal ordered
-  const bool normal_ordered = false;
-  Product<SQOperator> result;
-  for (const auto &op : lhs.ops()) {
-    result.push_back(op);
+bool SymbolicTerm::can_reorder_operators() const {
+  // This is not possible if an annihilation operator precedes a creation
+  // operator that acts on the same space
+  std::vector<bool> has_annihilation(orbital_subspaces->num_spaces(), false);
+  for (const auto &op : operators_) {
+    if (not op.is_creation()) {
+      has_annihilation[op.space()] = true;
+    } else if (has_annihilation[op.space()]) {
+      return false;
+    }
   }
-  for (const auto &op : rhs.ops()) {
-    result.push_back(op);
-  }
-  return std::make_pair(result, normal_ordered);
-}
-
-std::pair<Product<SQOperator>, bool> operator_product(const SymbolicTerm &lhs,
-                                                      const SymbolicTerm &rhs) {
-
-  // Case 1: both terms are normal ordered
-  if (lhs.is_labeled_normal_ordered() and rhs.is_labeled_normal_ordered()) {
-    return operator_product_1(lhs, rhs);
-  }
-  // Case 2: the left-hand side is normal ordered the right-hand side is not
-  else if (lhs.is_labeled_normal_ordered() and
-           not rhs.is_labeled_normal_ordered()) {
-    return operator_product_2(lhs, rhs);
-  }
-  // Case 3: the right-hand side is normal ordered the left-hand side is not
-  else if (not lhs.is_labeled_normal_ordered() and
-           rhs.is_labeled_normal_ordered()) {
-    return operator_product_3(lhs, rhs);
-  }
-  // Case 4: neither term is normal ordered
-  return operator_product_4(lhs, rhs);
-}
-
-bool SymbolicTerm::operator<(const SymbolicTerm &other) const {
-  if (tensors_ > other.tensors_) {
-    return false;
-  }
-  if (tensors_ < other.tensors_) {
-    return true;
-  }
-  return operators_ < other.operators_;
-}
-
-bool SymbolicTerm::operator==(const SymbolicTerm &other) const {
-  return (normal_ordered_ == other.normal_ordered_) and
-         (tensors_ == other.tensors_) and (operators_ == other.operators_);
+  return true;
 }
 
 std::string SymbolicTerm::str() const {
@@ -330,16 +186,12 @@ std::string SymbolicTerm::str() const {
     str_vec.push_back(tensor.str());
   }
   if (nops()) {
-    if (normal_ordered())
-      str_vec.push_back("{");
-    for (const auto &op : operators_) {
-      str_vec.push_back(op.str());
-    }
-    if (normal_ordered())
-      str_vec.push_back("}");
+    const auto product =
+        join(operators_ | std::views::transform(&SQOperator::str), " ");
+    str_vec.push_back(normal_ordered_ ? fmt::format("{{ {} }}", product)
+                                      : product);
   }
-
-  return (join(str_vec, " "));
+  return join(str_vec, " ");
 }
 
 std::string SymbolicTerm::latex() const {
@@ -348,69 +200,33 @@ std::string SymbolicTerm::latex() const {
     str_vec.push_back(tensor.latex());
   }
   if (nops()) {
-    if (normal_ordered())
-      str_vec.push_back("\\{");
+    std::string product;
     // operators with different symbols cannot be combined
-    const std::string symbol = operators_[0].op_symbol();
-    const bool has_one_symbol = std::all_of(
-        operators_.begin(), operators_.end(),
-        [&symbol](const SQOperator &op) { return op.op_symbol() == symbol; });
-    if (is_creation_then_annihilation() and has_one_symbol) {
-      std::vector<std::string> str_vec_cre;
-      std::vector<std::string> str_vec_ann;
+    const auto symbol = operators_[0].op_symbol();
+    if (is_creation_then_annihilation() and
+        std::ranges::all_of(operators_, [symbol](const SQOperator &op) {
+          return op.op_symbol() == symbol;
+        })) {
+      std::vector<std::string> creation;
+      std::vector<std::string> annihilation;
       for (const auto &op : operators_) {
-        if (op.is_creation()) {
-          str_vec_cre.push_back(op.index().latex());
-        } else {
-          str_vec_ann.push_back(op.index().latex());
-        }
+        (op.is_creation() ? creation : annihilation)
+            .push_back(op.index().latex());
       }
       // reverse the order of the annihilation operators
-      std::reverse(str_vec_ann.begin(), str_vec_ann.end());
-      std::string op_str = "\\hat{" + symbol + "}^{" + join(str_vec_cre, " ") +
-                           "}_{" + join(str_vec_ann, " ") + "}";
-      str_vec.push_back(op_str);
+      product =
+          fmt::format("\\hat{{{}}}^{{{}}}_{{{}}}", symbol, join(creation, " "),
+                      join(annihilation | std::views::reverse, " "));
     } else {
-      for (const auto &op : operators_) {
-        str_vec.push_back(op.latex());
-      }
+      product =
+          join(operators_ | std::views::transform(&SQOperator::latex), " ");
     }
-    if (normal_ordered())
-      str_vec.push_back("\\}");
+    str_vec.push_back(normal_ordered_ ? fmt::format("\\{{ {} \\}}", product)
+                                      : product);
   }
-  return (join(str_vec, " "));
+  return join(str_vec, " ");
 }
 
 std::ostream &operator<<(std::ostream &os, const SymbolicTerm &term) {
-  os << term.str();
-  return os;
-}
-
-std::ostream &operator<<(std::ostream &os,
-                         const std::pair<SymbolicTerm, scalar_t> &term_factor) {
-  os << term_factor.second << ' ' << term_factor.first;
-  return os;
-}
-
-std::vector<std::pair<std::string, std::vector<int>>>
-SymbolicTerm::tensor_connectivity(const Tensor &t, bool upper) const {
-  std::vector<std::pair<std::string, std::vector<int>>> result;
-  auto indices = upper ? t.upper() : t.lower();
-  sort(indices.begin(), indices.end());
-  for (const auto &tensor : tensors_) {
-    if (not(t == tensor)) {
-
-      std::vector<Index> indices2 = upper ? tensor.lower() : tensor.upper();
-      sort(indices2.begin(), indices2.end());
-
-      std::vector<Index> common_lower_indices;
-      set_intersection(indices.begin(), indices.end(), indices2.begin(),
-                       indices2.end(), back_inserter(common_lower_indices));
-
-      result.push_back(std::make_pair(
-          tensor.label(), num_indices_per_space(common_lower_indices)));
-    }
-  }
-  std::sort(result.begin(), result.end());
-  return result;
+  return os << term.str();
 }

@@ -1,42 +1,20 @@
-#include <algorithm>
-#include <iostream>
+#include <stdexcept>
+
+#include <fmt/core.h>
 
 #include "equation.h"
 #include "expression.h"
 #include "helpers/helpers.h"
-#include "sqoperator.h"
-#include "tensor.h"
 #include "term.h"
-#include "wickd-def.h"
-
-Equation::Equation(const SymbolicTerm &lhs, const SymbolicTerm &rhs,
-                   scalar_t factor)
-    : lhs_(lhs), rhs_(rhs), factor_(factor) {}
-
-const SymbolicTerm &Equation::lhs() const { return lhs_; }
-
-const SymbolicTerm &Equation::rhs() const { return rhs_; }
-
-scalar_t Equation::rhs_factor() const { return factor_; }
 
 Expression Equation::rhs_expression() const {
   Expression expr;
-  expr.add(rhs(), rhs_factor());
+  expr.add(rhs_, factor_);
   return expr;
 }
 
-bool Equation::operator==(Equation const &other) const {
-  return ((lhs() == other.lhs()) and (rhs() == other.rhs()) and
-          (rhs_factor() == other.rhs_factor()));
-}
-
 std::string Equation::str() const {
-  std::vector<std::string> str_vec;
-  str_vec.push_back(lhs_.str());
-  str_vec.push_back("+=");
-  str_vec.push_back(factor_.str());
-  str_vec.push_back(rhs_.str());
-  return (join(str_vec, " "));
+  return fmt::format("{} += {} {}", lhs_.str(), factor_.str(), rhs_.str());
 }
 
 std::string Equation::latex() const {
@@ -48,117 +26,90 @@ std::string Equation::latex() const {
   return lhs_.latex() + " += " + rhs_str;
 }
 
-std::string get_unique_index(const std::string &s,
-                             std::map<std::string, std::string> &index_map,
-                             std::vector<char> &unused_indices);
+namespace {
 
-std::string
-get_unique_tensor_indices(const Tensor &t,
-                          std::map<std::string, std::string> &index_map,
-                          std::vector<char> &unused_indices);
-
-std::string get_unique_index(const std::string &s,
-                             std::map<std::string, std::string> &index_map,
-                             std::vector<std::string> &unused_indices) {
-  // is this index (something like "i" or "o2") in the map? If not, figure out
-  // what it corresponds to.
-  if (index_map.count(s) == 0) {
-    // a character
-    if (s.size() == 1) {
-      if (contains(unused_indices, s)) {
-        // if this character is unused, use it
-        index_map[s] = s;
-      } else {
-        // if it is used, grab the first available index
-        index_map[s] = unused_indices.back();
-      }
-    } else {
-      index_map[s] = unused_indices.back();
+/// Assigns a letter to each index of an einsum contraction
+class EinsumLetters {
+public:
+  /// Return the letters of the upper and lower indices of a tensor
+  std::string operator()(const Tensor &tensor) {
+    std::string result;
+    for (const auto &index : tensor.upper()) {
+      result += letter(index);
     }
-    // erase this character from the available characters to avoid reusing
-    unused_indices.erase(
-        std::remove(unused_indices.begin(), unused_indices.end(), index_map[s]),
-        unused_indices.end());
+    for (const auto &index : tensor.lower()) {
+      result += letter(index);
+    }
+    return result;
   }
-  return index_map[s];
+
+private:
+  /// Return the letter of an index. Use the label of the index if it is a
+  /// letter that is still available, or else the first available letter
+  char letter(const Index &index) {
+    if (const auto it = letters_.find(index); it != letters_.end()) {
+      return it->second;
+    }
+    const std::string label = index.latex();
+    const bool use_label = label.size() == 1 and available_.contains(label);
+    const char letter = use_label ? label[0] : available_[0];
+    std::erase(available_, letter);
+    letters_[index] = letter;
+    return letter;
+  }
+
+  std::string available_ =
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  ankerl::unordered_dense::map<Index, char> letters_;
+};
+
+/// Return the labels of the spaces of the upper and lower indices of a tensor
+std::string space_labels(const Tensor &tensor) {
+  std::string result;
+  for (const auto &index : tensor.upper()) {
+    result += orbital_subspaces->label(index.space());
+  }
+  for (const auto &index : tensor.lower()) {
+    result += orbital_subspaces->label(index.space());
+  }
+  return result;
 }
 
-std::string
-get_unique_tensor_indices(const Tensor &t,
-                          std::map<std::string, std::string> &index_map,
-                          std::vector<std::string> &unused_indices) {
-  std::string indices;
-  for (const auto &l : t.upper()) {
-    indices += get_unique_index(l.latex(), index_map, unused_indices);
-  }
-  for (const auto &l : t.lower()) {
-    indices += get_unique_index(l.latex(), index_map, unused_indices);
-  }
-  return indices;
-}
+} // namespace
 
 std::string Equation::compile(const std::string &format) const {
-  if (format == "einsum") {
-    if (lhs().tensors().size() != 1 or lhs().nops() + rhs().nops() > 0) {
-      throw std::runtime_error(
-          "Equation::compile() - conversion to einsum requires one tensor on "
-          "the left-hand side and no second quantized operators");
-    }
-    std::vector<std::string> str_vec;
-    const auto &lhs_tensor = lhs().tensors()[0];
-
-    std::string lhs_tensor_label = lhs_tensor.label();
-    for (const auto &l : lhs_tensor.upper()) {
-      lhs_tensor_label += orbital_subspaces->label(l.space());
-    }
-    for (const auto &l : lhs_tensor.lower()) {
-      lhs_tensor_label += orbital_subspaces->label(l.space());
-    }
-
-    str_vec.push_back(lhs_tensor_label + " += " + rhs_factor().to_decimal(9) +
-                      " * np.einsum(");
-
-    std::map<std::string, std::string> index_map;
-    std::vector<std::string> unused_indices = {
-        "Z", "Y", "X", "W", "V", "U", "T", "S", "R", "Q", "P", "O", "N",
-        "M", "L", "K", "J", "I", "H", "G", "F", "E", "D", "C", "B", "A",
-        "z", "y", "x", "w", "v", "u", "t", "s", "r", "q", "p", "o", "n",
-        "m", "l", "k", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a"};
-
-    std::vector<std::string> indices_vec;
-    for (const auto &t : rhs().tensors()) {
-      std::string tensor_indices =
-          get_unique_tensor_indices(t, index_map, unused_indices);
-      indices_vec.push_back(tensor_indices);
-    }
-
-    std::vector<std::string> args_vec;
-    args_vec.push_back(
-        "\"" + join(indices_vec, ",") + "->" +
-        get_unique_tensor_indices(lhs_tensor, index_map, unused_indices) +
-        "\"");
-    for (const auto &t : rhs().tensors()) {
-      std::string t_label = t.label() + "[\"";
-      for (const auto &l : t.upper()) {
-        t_label += orbital_subspaces->label(l.space());
-      }
-      for (const auto &l : t.lower()) {
-        t_label += orbital_subspaces->label(l.space());
-      }
-      t_label += "\"]";
-      args_vec.push_back(t_label);
-    }
-    str_vec.push_back(join(args_vec, ","));
-    str_vec.push_back(",optimize=\"optimal\")");
-    return join(str_vec, "");
+  if (format != "einsum") {
+    throw std::runtime_error(
+        fmt::format("Equation::compile() - the argument '{}' is not valid. The "
+                    "only choice is 'einsum'",
+                    format));
   }
-  std::string msg = "Equation::compile() - the argument '" + format +
-                    "' is not valid. The only choice is 'einsum'";
-  throw std::runtime_error(msg);
-  return "";
+  if (lhs_.tensors().size() != 1 or lhs_.nops() + rhs_.nops() > 0) {
+    throw std::runtime_error(
+        "Equation::compile() - conversion to einsum requires one tensor on the "
+        "left-hand side and no second quantized operators");
+  }
+
+  // the letters of the right-hand side are assigned first
+  EinsumLetters letters;
+  std::vector<std::string> rhs_letters;
+  for (const auto &tensor : rhs_.tensors()) {
+    rhs_letters.push_back(letters(tensor));
+  }
+  const auto &lhs_tensor = lhs_.tensors()[0];
+
+  std::vector<std::string> arguments{
+      fmt::format("\"{}->{}\"", join(rhs_letters), letters(lhs_tensor))};
+  for (const auto &tensor : rhs_.tensors()) {
+    arguments.push_back(
+        fmt::format("{}[\"{}\"]", tensor.label(), space_labels(tensor)));
+  }
+  arguments.push_back("optimize=\"optimal\"");
+  return fmt::format("{}{} += {} * np.einsum({})", lhs_tensor.label(),
+                     space_labels(lhs_tensor), factor_.to_decimal(9),
+                     join(arguments));
 }
 
 std::ostream &operator<<(std::ostream &os, const Equation &eterm) {
-  os << eterm.str();
-  return os;
+  return os << eterm.str();
 }

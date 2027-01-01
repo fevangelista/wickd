@@ -1,11 +1,16 @@
 #pragma once
 
+#include <algorithm>
+#include <compare>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "helpers/combinatorics.h"
 #include "helpers/hash_utils.hpp"
-#include "wickd-def.h"
+#include "helpers/orbital_space.h"
 
 /**
  * @brief A class to represent orbital indices.
@@ -24,25 +29,20 @@
 class Index {
 public:
   // ==> Constructors <==
-  Index();
+  Index() = default;
 
-  Index(int space, int p);
+  Index(int space, int p) : space_(space), pos_(p) {}
 
   // ==> Class public interface <==
 
   /// @return the orbital space type
-  int space() const { return index_.first; }
+  int space() const { return space_; }
 
   /// @return the position within a space
-  int pos() const { return index_.second; }
+  int pos() const { return pos_; }
 
-  /// Comparison operator
-  /// @return true if other index is equal to this
-  bool operator==(Index const &other) const;
-
-  /// Less than operator (used for sorting)
-  /// @return true if other index is greater to this
-  bool operator<(Index const &other) const;
+  /// Indices are sorted by space, and then by position
+  auto operator<=>(const Index &) const = default;
 
   /// @return a string representation
   /// (e.g., for index 1 of space 'o' returns 'o1')
@@ -56,11 +56,13 @@ public:
 private:
   // ==> Class private data <==
 
-  /// Store the orbital space type and position in the space (space,p)
-  std::pair<int, int> index_;
+  /// The orbital space
+  int space_ = -1;
+  /// The position in the space
+  int pos_ = -1;
 };
 
-// Hash specialization for Index (pair<int,int>)
+// Hash specialization for Index
 template <> struct ankerl::unordered_dense::hash<Index> {
   using is_avalanching = void; // skip internal mixing step
   // pack [space, pos] into a 64-bit integer and hash it
@@ -88,14 +90,48 @@ std::ostream &operator<<(std::ostream &os, const Index &idx);
 
 // Special functions
 
-/// Canonicalize a set of indices and return the sign of the permutation. Only
-/// the permutations of fermionic indices contribute to the sign
-scalar_t canonicalize_indices(std::vector<Index> &indices, bool reversed);
+/// Replace an index with the one assigned by a map. Indices that are not in the
+/// map do not change
+void reindex(Index &index, const index_map_t &index_map);
 
-/// A function that takes two lists of indices and creates a index map for the
-/// second list that voids duplicates
-index_map_t remap(const std::vector<Index> &idx_vec1,
-                  const std::vector<Index> &idx_vec2);
+/// Sort the elements of a vector (in decreasing order if reversed is true) and
+/// return the sign of the permutation. Only the permutations of fermions
+/// contribute to the sign
+/// @param get_space a function that returns the orbital space of an element
+template <class T, class GetSpace>
+int sort_and_get_sign(std::vector<T> &elements, GetSpace get_space,
+                      bool reversed = false) {
+  if (elements.size() < 2) {
+    return 1;
+  }
+
+  // attach the initial position to each element
+  std::vector<std::pair<T, int>> sorted;
+  sorted.reserve(elements.size());
+  for (int pos = 0; const auto &element : elements) {
+    sorted.emplace_back(element, pos++);
+  }
+  if (reversed) {
+    std::ranges::sort(sorted, std::ranges::greater{});
+  } else {
+    std::ranges::sort(sorted);
+  }
+
+  std::vector<int> fermion_positions;
+  for (auto i = 0uz; const auto &[element, pos] : sorted) {
+    if (orbital_subspaces->is_fermionic(std::invoke(get_space, element))) {
+      fermion_positions.push_back(pos);
+    }
+    elements[i++] = element;
+  }
+  return permutation_sign(fermion_positions);
+}
+
+/// Sort a set of indices and return the sign of the permutation
+inline int canonicalize_indices(std::vector<Index> &indices,
+                                bool reversed = false) {
+  return sort_and_get_sign(indices, &Index::space, reversed);
+}
 
 /// Helper function that counts the number of spaces in a vector of indices
 std::vector<int> num_indices_per_space(const std::vector<Index> &indices);

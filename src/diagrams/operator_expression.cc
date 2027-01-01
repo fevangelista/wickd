@@ -1,13 +1,6 @@
-#include <algorithm>
-
+#include "operator_expression.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
-
-#include "operator.h"
-#include "operator_expression.h"
-
-OperatorExpression::OperatorExpression()
-    : Algebra<OperatorExpression, OperatorProduct, scalar_t>() {}
 
 OperatorExpression::OperatorExpression(
     const std::vector<OperatorProduct> &vec_vec_dop, scalar_t factor) {
@@ -22,60 +15,43 @@ void OperatorExpression::add2(const OperatorExpression &expr, scalar_t factor) {
     *this *= scalar_t(1) + factor;
     return;
   }
-  for (const auto &vec_dop_factor : expr.terms()) {
-    add(vec_dop_factor.first, factor * vec_dop_factor.second);
+  for (const auto &[product, c] : expr.terms()) {
+    add(product, factor * c);
   }
 }
 
 void OperatorExpression::canonicalize() {
-  opexpr_t canonical;
-  for (auto [prod, scalar] : terms_) {
-    auto newprod = prod;
-    const auto sign = newprod.canonicalize();
-    add_to_map(canonical, newprod, sign * scalar);
+  OperatorExpression result;
+  for (const auto &[product, c] : terms_) {
+    OperatorProduct canonical_product(product);
+    const scalar_t sign = canonical_product.canonicalize();
+    result.add(canonical_product, sign * c);
   }
-  terms_ = canonical;
+  *this = std::move(result);
+}
+
+OperatorExpression OperatorExpression::adjoint() const {
+  OperatorExpression result;
+  for (const auto &[product, c] : terms_) {
+    result.add(product.adjoint(), c);
+  }
+  return result;
 }
 
 std::string OperatorExpression::str() const {
-  // Collect and sort terms for deterministic output
-  std::vector<std::pair<OperatorProduct, scalar_t>> sorted_terms(
-      terms_.begin(), terms_.end());
-  std::sort(sorted_terms.begin(), sorted_terms.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
   std::vector<std::string> str_vec;
-  for (auto &[prod, scalar] : sorted_terms) {
-    std::string s;
-    s += scalar.str(true);
-    for (auto &dop : prod) {
-      s += ' ' + dop.str();
+  for (const auto &[product, c] : sorted_terms()) {
+    std::string s = c.str(true);
+    for (const auto &op : product) {
+      s += " " + op.str();
     }
     str_vec.push_back(s);
   }
   return join(str_vec, "\n");
 }
 
-OperatorExpression operator*(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs *= rhs;
-  return lhs;
-}
-
-OperatorExpression operator+(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs += rhs;
-  return lhs;
-}
-
-OperatorExpression operator-(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs -= rhs;
-  return lhs;
-}
-
 std::ostream &operator<<(std::ostream &os, const OperatorExpression &opsum) {
-  os << opsum.str();
-  return os;
+  return os << opsum.str();
 }
 
 OperatorExpression
@@ -83,25 +59,18 @@ make_diag_operator_expression(const std::string &label,
                               const std::vector<std::string> &components,
                               bool unique) {
   OperatorExpression result;
-
-  for (const std::string &s : components) {
+  for (const std::string &component : components) {
     std::vector<int> cre(orbital_subspaces->num_spaces());
     std::vector<int> ann(orbital_subspaces->num_spaces());
-
-    for (const auto &[space_label, is_creation] : parse_operators(s)) {
-      int space = orbital_subspaces->label_to_space(space_label);
-      if (is_creation) {
-        cre[space] += 1;
-      } else {
-        ann[space] += 1;
-      }
+    for (const auto &[space_label, is_creation] : parse_operators(component)) {
+      const int space = orbital_subspaces->label_to_space(space_label);
+      (is_creation ? cre : ann)[space] += 1;
     }
-    Operator op(label, cre, ann);
+    const OperatorProduct product{Operator(label, cre, ann)};
     // if we want unique terms, we check if the term is already in the result
-    if (unique and result.contains({op})) {
-      continue;
+    if (not(unique and result.contains(product))) {
+      result.add(product);
     }
-    result.add({op}, scalar_t(1, 1));
   }
   return result;
 }
@@ -113,16 +82,12 @@ OperatorExpression commutator(const OperatorExpression &A,
 
 OperatorExpression bch_series(const OperatorExpression &A,
                               const OperatorExpression &B, int n) {
-  OperatorExpression result;
-  result += A;
-  OperatorExpression temp(A);
-
+  OperatorExpression result(A);
+  OperatorExpression nested_commutator(A);
   for (int k = 1; k <= n; k++) {
-    OperatorExpression comm = commutator(temp, B);
-    comm *= scalar_t(1, k);
-    result += comm;
-    temp = comm;
+    nested_commutator = commutator(nested_commutator, B);
+    nested_commutator *= scalar_t(1, k);
+    result += nested_commutator;
   }
-
   return result;
 }

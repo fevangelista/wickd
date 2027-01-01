@@ -4,6 +4,7 @@
 #include <nanobind/stl/vector.h>
 
 #include "algebra/index.h"
+#include "wickd-def.h"
 
 namespace nb = nanobind;
 using namespace nanobind::literals;

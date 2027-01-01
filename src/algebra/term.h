@@ -7,22 +7,23 @@
 /// 2) a product of operators normal ordered with respect to the vacuum
 class Term : public SymbolicTerm {
 public:
-  Term();
+  Term() = default;
 
-  Term(scalar_t c, bool normal_ordered, const std::vector<SQOperator> &op,
-       const std::vector<Tensor> &tensors);
+  Term(const SymbolicTerm &term) : SymbolicTerm(term) {}
 
-  Term(const SymbolicTerm &term);
+  Term(scalar_t c, const SymbolicTerm &term)
+      : SymbolicTerm(term), coefficient_(c) {}
 
-  Term(scalar_t c, const SymbolicTerm &term);
+  using SymbolicTerm::set;
 
   /// Set the coefficient
-  void set(scalar_t c);
+  void set(scalar_t c) { coefficient_ = c; }
 
   /// Return the coefficient
-  scalar_t coefficient() const;
+  const scalar_t &coefficient() const { return coefficient_; }
 
-  SymbolicTerm symterm() const;
+  /// Return this term without the coefficient
+  SymbolicTerm symterm() const { return *this; }
 
   /// Return a string representation
   std::string str() const;
@@ -31,7 +32,7 @@ public:
   std::string latex() const;
 
 private:
-  scalar_t coefficient_ = {1, 1};
+  scalar_t coefficient_ = 1;
 };
 
 // Helper functions
@@ -43,13 +44,3 @@ std::string term_latex(const scalar_t &factor, const SymbolicTerm &term,
 
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const Term &term);
-
-// /// @brief Create a term from a coefficient and a symbolic term
-// Term operator*(scalar_t c, const SymbolicTerm &term);
-
-///// Create an operator
-Term make_term(const std::string &label, const std::vector<std::string> &cre,
-               const std::vector<std::string> &ann,
-               scalar_t coefficient = scalar_t(1));
-
-std::vector<Term> wick_product(const Term &A, const Term &B);
