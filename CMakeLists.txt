@@ -1,10 +1,13 @@
-cmake_minimum_required(VERSION 3.15...3.29)
+cmake_minimum_required(VERSION 3.20...3.30)
 
 project(wickd LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# The code has no C++ modules, so do not scan the sources for them. With Clang,
+# the scan requires clang-scan-deps, which is often not installed
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 if(NOT SKBUILD)
   message(WARNING "\
@@ -42,9 +45,6 @@ set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # Look for the Boost libraries
-if(POLICY CMP0167)
-  cmake_policy(SET CMP0167 NEW)
-endif()
 find_package(Boost)
 
 set(SRC_LIST
@@ -110,6 +110,7 @@ nanobind_add_module(
 
 target_include_directories(_wickd PRIVATE src src/algebra src/diagrams)
 target_link_libraries(_wickd PRIVATE Threads::Threads)
+target_compile_definitions(_wickd PRIVATE FMT_HEADER_ONLY)
 
 # Install directive for scikit-build-core
 install(TARGETS _wickd LIBRARY DESTINATION wickd)

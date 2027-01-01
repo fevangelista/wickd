@@ -8,7 +8,6 @@
 
 #include "helpers/unordered_dense.h"
 
-#define FMT_HEADER_ONLY
 #include <fmt/core.h> // for fmt::format
 
 #include "helpers/combinatorics.h"

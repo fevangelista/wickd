@@ -3,7 +3,6 @@
 #include <iostream>
 #include <map>
 
-#define FMT_HEADER_ONLY
 #include <fmt/core.h> // for fmt::format
 
 #include "contraction.h"
