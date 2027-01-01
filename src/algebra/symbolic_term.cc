@@ -460,8 +460,9 @@ std::string SymbolicTerm::compile(const std::string &format) const {
       str_vec.push_back(tensor.compile(format));
     }
     if (nops()) {
-      throw "Trying to convert an SymbolicTerm object with operator terms to "
-            "ambit.";
+      throw std::runtime_error("SymbolicTerm::compile() - a term with second "
+                               "quantized operators cannot be converted to "
+                               "ambit");
     }
     return (join(str_vec, " * "));
   }

@@ -181,3 +181,18 @@ def test_str_roundtrip_positive_integer_coefficient():
         )
         e2 = w.utils.string_to_expr(str(e1))
         assert e1 == e2, f"Round-trip failed for coefficient {coeff_str!r}"
+
+
+def test_expression_latex():
+    w.reset_space()
+    w.add_space("o", "fermion", "occupied", ["i", "j", "k", "l"])
+    w.add_space("v", "fermion", "unoccupied", ["a", "b", "c", "d"])
+
+    # the terms after the first one always have a sign
+    expr = w.expression("2 f^{o0}_{v0} + 3 t^{o0}_{v0}")
+    assert expr.latex(" ") == "2 {f}^{i}_{a} +3 {t}^{i}_{a}"
+    # terms without tensors and operators
+    assert w.expression("1").latex().strip() == "+1"
+    assert w.expression("-1").latex().strip() == "-1"
+    # labels that are not a name followed by a number
+    assert w.expression("T2a^{o0}_{v0}").latex() == "+ {T2a}^{i}_{a}"

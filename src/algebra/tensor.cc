@@ -140,14 +140,12 @@ std::string Tensor::latex() const {
   }
 
   // read the label. Here we try to separate the name (e.g., lambda) from the
-  // subscript (eg. 1). For greek letters we omit the subscript.
+  // subscript (eg. 1). For greek letters we omit the subscript. Labels with a
+  // different form (e.g., T2a) are not modified.
   std::smatch sm;
   auto m = std::regex_match(label_, sm, std::regex("([a-zA-Z]+)[_]?(\\d+)?"));
-  if (not m) {
-    throw std::runtime_error("\nCould not parse tensor label " + label_);
-  }
-  std::string symbol = sm[1];
-  std::string raw_subscript = sm[2];
+  std::string symbol = m ? sm[1].str() : label_;
+  std::string raw_subscript = m ? sm[2].str() : "";
   std::vector<std::string> greek{"alpha",  "beta", "gamma", "delta", "epsilon",
                                  "zeta",   "eta",  "theta", "iota",  "kappa",
                                  "lambda", "mu",   "nu",    "xi",    "omicron",

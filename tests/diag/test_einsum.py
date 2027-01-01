@@ -1,3 +1,4 @@
+import pytest
 import wickd as w
 
 
@@ -87,3 +88,66 @@ def test_energy():
         comp
         == 'R += 0.250000000 * np.einsum("ijab,abij->",T2["oovv"],v["vvoo"],optimize="optimal")'
     )
+
+
+def test_einsum_factor():
+    """The factors are not rounded"""
+    initialize()
+    expr = w.expression("1/36 f^{o0}_{v0} t^{v0}_{o0}")
+    (eq,) = expr.to_manybody_equation("E")["|"]
+    for code in [eq.compile("einsum"), eq.compile("ambit"), w.compile_einsum(eq)]:
+        assert "0.027777777777777776" in code
+
+
+def test_compile_einsum():
+    """Equations with and without indices on the left-hand side"""
+    w.reset_space()
+    w.add_space("o", "fermion", "occupied", ["i", "j"])
+    w.add_space("v", "fermion", "unoccupied", ["a", "b"])
+    wt = w.WickTheorem()
+    eqs = wt.contract(w.op("f", ["o+ v", "v+ v"]) @ w.op("t", ["v+ o"]), 0, 2)
+    eqs = eqs.to_manybody_equation("r")
+    assert (
+        w.compile_einsum(eqs["|"][0])
+        == """r += +1.00000000 * np.einsum('ai,ia->', f["vo"],t["ov"],optimize='optimal')"""
+    )
+    assert (
+        w.compile_einsum(eqs["o|v"][0])
+        == """rov += +1.00000000 * np.einsum('ab,ia->ib', f["vv"],t["ov"],optimize='optimal')"""
+    )
+
+
+def test_compile_einsum_letters():
+    """Indices are single letters, even if the labels are longer or missing"""
+    w.reset_space()
+    w.add_space("o", "fermion", "occupied", ["i", "o1"])
+    w.add_space("v", "fermion", "unoccupied", ["ab", "c"])
+    (eq,) = w.expression("v^{o0,o1}_{v0,v1} t^{v0,v1}_{o0,o1}").to_manybody_equation(
+        "E"
+    )["|"]
+    # i and c are labels, and a and b are the first letters that are not labels
+    assert "np.einsum('iacb,cbia->'" in w.compile_einsum(eq)
+
+    upper, lower = [",".join(f"{s}{n}" for n in range(27)) for s in "ov"]
+    (eq,) = w.expression(f"t^{{{upper}}}_{{{lower}}}").to_manybody_equation("E")["|"]
+    with pytest.raises(ValueError, match="52"):
+        w.compile_einsum(eq)
+
+
+def test_equation_latex():
+    initialize()
+    expr = w.expression("-1/2 f^{v1}_{v0} t^{o0}_{v1} a+(v0) a-(o0)")
+    (eq,) = expr.to_manybody_equation("r")["o|v"]
+    assert eq.latex() == r"{r}^{i}_{a} += -\frac{1}{2} {f}^{b}_{a} {t}^{i}_{b}"
+    (eq,) = (expr * w.rational(-2)).to_manybody_equation("r")["o|v"]
+    assert eq.latex() == r"{r}^{i}_{a} += {f}^{b}_{a} {t}^{i}_{b}"
+
+
+def test_compile_errors():
+    """Equations that cannot be compiled raise an exception"""
+    initialize()
+    ((term, _),) = w.expression("t^{o0}_{v0} a+(v0) a-(o0)")
+    with pytest.raises(RuntimeError, match="second quantized"):
+        term.compile("ambit")
+    with pytest.raises(RuntimeError, match="second quantized"):
+        w.Equation(w.SymbolicTerm(), term, w.rational(1)).compile("einsum")
