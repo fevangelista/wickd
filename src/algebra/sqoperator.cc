@@ -141,11 +141,14 @@ scalar_t canonicalize_sqops(Product<SQOperator> &sqops, bool reversed) {
   } else {
     std::sort(sqop_pos.begin(), sqop_pos.end());
   }
+  // only the permutations of fermionic operators contribute to the sign
   std::vector<int> perm;
   sqops.clear();
   for (const auto &[sqop, pos] : sqop_pos) {
     sqops.push_back(sqop);
-    perm.push_back(pos);
+    if (sqop.field_type() == FieldType::Fermion) {
+      perm.push_back(pos);
+    }
   }
   return permutation_sign(perm);
 }

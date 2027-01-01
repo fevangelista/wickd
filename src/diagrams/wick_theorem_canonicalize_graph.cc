@@ -43,7 +43,8 @@ std::string contraction_signature(const OperatorProduct &ops,
 using namespace std;
 
 std::pair<bool, scalar_t>
-is_ops_permutation_valid(const OperatorProduct &ops, std::vector<int> ops_perm,
+is_ops_permutation_valid(const std::vector<int> &num_fermionic_ops,
+                         std::vector<int> ops_perm,
                          const std::vector<std::vector<bool>> &permutable) {
   // ok, so we are given a permutation of some operators and a matrix that tells
   // us which operators/contractions commute. Let's find out if this permutation
@@ -51,7 +52,7 @@ is_ops_permutation_valid(const OperatorProduct &ops, std::vector<int> ops_perm,
 
   // Here we reorder the operators one by one and in the process check if
   // this permutation is allowed. We also keep track of the sign, which
-  // depends on the number of second quantized operators permuted
+  // depends on the number of fermionic second quantized operators permuted
   int sign = 1;
   int n = ops_perm.size();
   for (int i = 0; i < n - 1; i++) {
@@ -61,8 +62,8 @@ is_ops_permutation_valid(const OperatorProduct &ops, std::vector<int> ops_perm,
         // permutable
         if (permutable[ops_perm[j + 1]][ops_perm[j]]) {
           // the parity is given by the product of number of operators
-          sign *= 1 - 2 * ((ops[ops_perm[j + 1]].num_ops() *
-                            ops[ops_perm[j]].num_ops()) %
+          sign *= 1 - 2 * ((num_fermionic_ops[ops_perm[j + 1]] *
+                            num_fermionic_ops[ops_perm[j]]) %
                            2);
           swap(ops_perm[j], ops_perm[j + 1]);
         } else {
@@ -138,6 +139,11 @@ WickTheorem::canonicalize_contraction_graph(
       };
       cout << endl;);
 
+  std::vector<int> num_fermionic_ops;
+  for (const auto &op : ops) {
+    num_fermionic_ops.push_back(op.num_fermionic_ops());
+  }
+
   // 1. Generate all possible permutation of operators
   // these vectors store the allowed permutations
   std::vector<std::vector<int>> ops_perms;
@@ -148,7 +154,7 @@ WickTheorem::canonicalize_contraction_graph(
     std::iota(ops_perm.begin(), ops_perm.end(), 0);
     do {
       if (const auto [is_valid, sign] =
-              is_ops_permutation_valid(ops, ops_perm, commutable);
+              is_ops_permutation_valid(num_fermionic_ops, ops_perm, commutable);
           is_valid) {
         ops_perms.push_back(ops_perm);
         ops_perms_sign.push_back(sign);

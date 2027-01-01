@@ -38,6 +38,16 @@ int Operator::ann(int space) const { return graph_matrix_.ann(space); }
 
 int Operator::num_ops() const { return graph_matrix_.num_ops(); }
 
+int Operator::num_fermionic_ops() const {
+  int r = 0;
+  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
+    if (orbital_subspaces->field_type(s) == FieldType::Fermion) {
+      r += graph_matrix_.num_ops(s);
+    }
+  }
+  return r;
+}
+
 bool Operator::operator<(Operator const &other) const {
   // Compare the labels
   if (label_ < other.label_)
