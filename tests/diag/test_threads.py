@@ -1,3 +1,4 @@
+import platform
 import subprocess
 import sys
 
@@ -80,7 +81,8 @@ def test_threads_stress():
 
 
 @pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="relies on /proc and RLIMIT_AS"
+    platform.libc_ver()[0] != "glibc" or platform.python_implementation() != "CPython",
+    reason="relies on /proc, and on glibc for the stack size of new threads",
 )
 def test_threads_cannot_be_created():
     """Contract when the system refuses to create threads"""
