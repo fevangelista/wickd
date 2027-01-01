@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <ostream>
 #include <string>
 
@@ -28,8 +29,9 @@ public:
   rational(rational_t numerator, rational_t denominator);
   /// initialize with integer (numerator)
   rational(rational_t numerator);
-  /// initialize with integer (numerator)
-  rational(int numerator) : numerator_(numerator) {}
+  /// initialize with an integer of any type. With Boost, a long long int would
+  /// be converted to an int without this constructor
+  rational(std::integral auto numerator) : numerator_(numerator) {}
   /// return the numerator
   const rational_t &numerator() const { return numerator_; }
   /// return the denominator
