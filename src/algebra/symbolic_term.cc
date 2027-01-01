@@ -108,6 +108,29 @@ void SymbolicTerm::sort_tensors() {
   std::sort(tensors_.begin(), tensors_.end());
 }
 
+/// Return true if vec contains index
+static bool contains(const std::vector<Index> &vec, const Index &index) {
+  return std::find(vec.begin(), vec.end(), index) != vec.end();
+}
+
+/// Return true if a product of operators that is not normal ordered can be
+/// reordered without generating contractions. This is not possible if an
+/// annihilation operator precedes a creation operator that acts on the same
+/// space
+static bool can_reorder(const Product<SQOperator> &ops) {
+  for (auto left = ops.begin(); left != ops.end(); ++left) {
+    if (left->is_creation()) {
+      continue;
+    }
+    if (std::any_of(left, ops.end(), [left](const SQOperator &right) {
+          return right.is_creation() and right.space() == left->space();
+        })) {
+      return false;
+    }
+  }
+  return true;
+}
+
 #define NEW_CANONICALIZATION 1
 scalar_t SymbolicTerm::canonicalize() {
   scalar_t factor(1);
@@ -185,47 +208,44 @@ scalar_t SymbolicTerm::canonicalize() {
   index_map_t index_map;
   ankerl::unordered_dense::map<Index, bool> is_operator_index;
 
-  // a. Assign indices to free operators
+  // a. Find the indices of the operators. An index that is not on any tensor is
+  // not relabeled, so the new indices must be different from it
+  std::vector<Index> fixed_indices;
   for (const auto &sqop : operators_) {
+    orbital_subspaces->check_space(sqop.index().space());
     tens_index_count[sqop.index().space()] += 1;
     is_operator_index[sqop.index()] = true;
+    const bool is_on_tensor = std::any_of(
+        tensors_.begin(), tensors_.end(), [&sqop](const Tensor &tensor) {
+          return contains(tensor.lower(), sqop.index()) or
+                 contains(tensor.upper(), sqop.index());
+        });
+    if (not is_on_tensor) {
+      fixed_indices.push_back(sqop.index());
+    }
   }
 
-  // b. Assign indices to tensors operators
-  for (const auto &tensor : tensors_) {
-    // lower indices
-    for (const auto &l : tensor.lower()) {
-      if (is_operator_index.count(l) == 0) {
-        // this index is not shared with an operator
-        if (index_map.count(l) == 0) {
-          int s = l.space();
-          index_map[l] = Index(s, tens_index_count[s]);
-          tens_index_count[s] += 1;
-        }
-      } else {
-        // this index is shared with an operator
-        if (index_map.count(l) == 0) {
-          int s = l.space();
-          index_map[l] = Index(s, sqop_index_count[s]);
-          sqop_index_count[s] += 1;
-        }
-      }
+  // b. Assign indices to tensors and operators
+  auto relabel = [&](const Index &index) {
+    if (index_map.count(index) > 0) {
+      return;
     }
-    // upper indices
+    // is this index shared with an operator?
+    auto &index_count = is_operator_index.count(index) > 0 ? sqop_index_count
+                                                           : tens_index_count;
+    const int s = index.space();
+    Index new_index(s, index_count[s]++);
+    while (contains(fixed_indices, new_index)) {
+      new_index = Index(s, index_count[s]++);
+    }
+    index_map[index] = new_index;
+  };
+  for (const auto &tensor : tensors_) {
+    for (const auto &l : tensor.lower()) {
+      relabel(l);
+    }
     for (const auto &u : tensor.upper()) {
-      if (is_operator_index.count(u) == 0) {
-        if (index_map.count(u) == 0) {
-          int s = u.space();
-          index_map[u] = Index(s, tens_index_count[s]);
-          tens_index_count[s] += 1;
-        }
-      } else {
-        if (index_map.count(u) == 0) {
-          int s = u.space();
-          index_map[u] = Index(s, sqop_index_count[s]);
-          sqop_index_count[s] += 1;
-        }
-      }
+      relabel(u);
     }
   }
   // reindex the tensor
@@ -236,8 +256,11 @@ scalar_t SymbolicTerm::canonicalize() {
     factor *= tensor.canonicalize();
   }
 
-  // 4. Sort operators according to canonical form
-  factor *= canonicalize_sqops(operators_, false);
+  // 4. Sort operators according to canonical form, unless this changes the
+  // value of the product
+  if (normal_ordered_ or can_reorder(operators_)) {
+    factor *= canonicalize_sqops(operators_, false);
+  }
 
   simplify();
 
