@@ -41,20 +41,14 @@ def gen_op(label, rank, cre_spaces, ann_spaces, diagonal=True):
     terms = []
     for le in itertools.product(*c):
         is_le_sorted = all(m[le[i]] <= m[le[i + 1]] for i in range(len(le) - 1))
-        if is_le_sorted:
-            for re in itertools.product(*a):
-                is_re_sorted = all(m[re[i]] >= m[re[i + 1]] for i in range(len(re) - 1))
-                if is_re_sorted:
-                    if not diagonal:
-                        # re is sorted in the opposite order of le
-                        if le != re[::-1]:
-                            terms.append(
-                                " ".join([s + "+" for s in le]) + " " + " ".join(re)
-                            )
-                    else:
-                        terms.append(
-                            " ".join([s + "+" for s in le]) + " " + " ".join(re)
-                        )
+        if not is_le_sorted:
+            continue
+        for re in itertools.product(*a):
+            is_re_sorted = all(m[re[i]] >= m[re[i + 1]] for i in range(len(re) - 1))
+            # re is sorted in the opposite order of le
+            is_diagonal = le == re[::-1]
+            if is_re_sorted and (diagonal or not is_diagonal):
+                terms.append(" ".join([s + "+" for s in le]) + " " + " ".join(re))
     return wickd.op(label, terms, unique=False)
 
 
