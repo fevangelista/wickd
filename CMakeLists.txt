@@ -1,10 +1,31 @@
-cmake_minimum_required(VERSION 3.15...3.29)
+cmake_minimum_required(VERSION 3.20...3.30)
 
 project(wickd LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# The code has no C++ modules, so do not scan the sources for them. With Clang,
+# the scan requires clang-scan-deps, which is often not installed
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+# Stop with a clear message if the C++ library is too old
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles([[
+  #include <ranges>
+  #include <vector>
+  int main() {
+    std::vector<int> v;
+    for (auto [a, b] : std::views::zip(v, v)) {
+      return a + b;
+    }
+  }
+]] WICKD_HAS_VIEWS_ZIP)
+if(NOT WICKD_HAS_VIEWS_ZIP)
+  message(FATAL_ERROR
+    "Wick&d requires a compiler that supports C++23, like GCC 13, Clang 18, or "
+    "Xcode 16. To use a different compiler, set the environment variable CXX.")
+endif()
 
 if(NOT SKBUILD)
   message(WARNING "\
@@ -42,7 +63,6 @@ set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # Look for the Boost libraries
-cmake_policy(SET CMP0167 NEW)
 find_package(Boost)
 
 set(SRC_LIST
@@ -106,7 +126,7 @@ nanobind_add_module(
   ${SRC_LIST}
 )
 
-target_include_directories(_wickd PRIVATE src src/algebra src/diagrams)
+target_include_directories(_wickd PRIVATE src)
 target_link_libraries(_wickd PRIVATE Threads::Threads)
 
 # Install directive for scikit-build-core

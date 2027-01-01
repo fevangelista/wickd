@@ -1,74 +1,17 @@
-#include <iostream>
-#include <iterator>
+#include <cctype>
 #include <sstream>
+#include <stdexcept>
 
 #include "helpers.h"
 
-using std::regex;
-using std::sregex_token_iterator;
-using std::string;
-
-std::string join(const std::vector<std::string> &strvec,
-                 const std::string &sep) {
-  if (strvec.size() == 0)
-    return std::string();
-
-  std::ostringstream ss;
-
-  std::copy(strvec.begin(), strvec.end() - 1,
-            std::ostream_iterator<std::string>(ss, sep.c_str()));
-  ss << strvec.back();
-
-  return ss.str();
-}
-
-// trim from start
-inline std::string &ltrim(std::string &s) {
-  s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char c) {
-            return not std::isspace(c);
-          }));
-  return s;
-}
-
-// trim from end
-inline std::string &rtrim(std::string &s) {
-  s.erase(std::find_if(s.rbegin(), s.rend(),
-                       [](unsigned char c) { return not std::isspace(c); })
-              .base(),
-          s.end());
-  return s;
-}
-
 // trim from both ends
-inline std::string &trim(std::string &s) { return ltrim(rtrim(s)); }
-
-std::vector<std::string> split(const std::string &s, regex re) {
-  sregex_token_iterator it(s.begin(), s.end(), re, -1);
-  sregex_token_iterator reg_end;
-
-  std::vector<std::string> result;
-  for (; it != reg_end; ++it) {
-    result.push_back(it->str());
+static std::string_view trim(std::string_view s) {
+  constexpr std::string_view spaces = " \t\n\v\f\r";
+  const auto first = s.find_first_not_of(spaces);
+  if (first == std::string_view::npos) {
+    return {};
   }
-  return result;
-}
-
-std::vector<std::string> findall(std::string_view s, const std::regex &regex) {
-  std::vector<std::string> result;
-  try {
-    std::cregex_iterator next(s.data(), s.data() + s.size(), regex);
-    std::cregex_iterator end;
-    std::vector<std::string> matches;
-    for (; next != end; ++next) {
-      std::cmatch match = *next;
-      for (size_t k = 1; k < match.size(); ++k) {
-        result.push_back(match[k]);
-      }
-    }
-  } catch (std::regex_error &e) {
-    // Syntax error in the regular expression
-  }
-  return result;
+  return s.substr(first, s.find_last_not_of(spaces) - first + 1);
 }
 
 std::vector<std::string> split_indices(const std::string &idx) {
@@ -77,9 +20,29 @@ std::vector<std::string> split_indices(const std::string &idx) {
   std::vector<std::string> v;
 
   while (std::getline(f, s, ',')) {
-    std::string trimmed = trim(s);
-    v.push_back(trimmed);
+    v.emplace_back(trim(s));
   }
 
   return v;
+}
+
+std::vector<std::pair<char, bool>> parse_operators(const std::string &s) {
+  auto is_creation_symbol = [](char c) { return c == '+' or c == '^'; };
+
+  std::vector<std::pair<char, bool>> result;
+  for (auto i = 0uz; i < s.size(); ++i) {
+    if (std::isspace(static_cast<unsigned char>(s[i])) or s[i] == ',') {
+      continue;
+    }
+    if (is_creation_symbol(s[i])) {
+      throw std::runtime_error("\nCould not convert the string \"" + s +
+                               "\" to a product of operators. The symbol " +
+                               s[i] + " must follow the label of a space");
+    }
+    const char label = s[i];
+    const bool is_creation = i + 1 < s.size() and is_creation_symbol(s[i + 1]);
+    result.push_back({label, is_creation});
+    i += is_creation;
+  }
+  return result;
 }

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <concepts>
 #include <ostream>
+#include <string>
 
 /// USE_BOOST_1024_INT is set to true by CMake if boost is found
 /// otherwise, we use long long int.
@@ -15,32 +17,36 @@ using rational_t = boost::multiprecision::int1024_t;
 using rational_t = long long int;
 #endif
 
-/// A class for rational numbers
+/// A class for rational numbers. The operations throw an exception if the
+/// denominator is zero or, without Boost, if the result does not fit in a long
+/// long int
 class rational {
 
 public:
   /// initialize with zero
-  rational();
+  rational() = default;
   /// initialize with rational (numerator/denominator)
   rational(rational_t numerator, rational_t denominator);
   /// initialize with integer (numerator)
   rational(rational_t numerator);
-  /// initialize with integer (numerator)
-  rational(int numerator);
+  /// initialize with integer (numerator). Accepts any type, because with Boost
+  /// a long long int would be converted to an int
+  rational(std::integral auto numerator) : numerator_(numerator) {}
   /// return the numerator
-  rational_t numerator() const;
+  const rational_t &numerator() const { return numerator_; }
   /// return the denominator
-  rational_t denominator() const;
+  const rational_t &denominator() const { return denominator_; }
   /// return this converted to a double
   double to_double() const;
+  /// return this as a decimal number with the given number of decimals, or with
+  /// all the digits of a double if these decimals are not enough
+  std::string to_decimal(int decimals) const;
   /// return a (nice) string representation, and optionally show the sign
   std::string str(bool sign = false) const;
   /// return a string representation
   std::string repr() const;
   /// return a LaTeX representation
   std::string latex(bool first) const;
-  /// return a compilable representation
-  std::string compile(const std::string &format) const;
 
   /// addition assignment
   rational &operator+=(const rational &rhs);
@@ -51,21 +57,18 @@ public:
   /// division assignment
   rational &operator/=(const rational &rhs);
 
+  /// equal to
+  friend bool operator==(const rational &lhs, const rational &rhs) = default;
+
 private:
   /// the numerator
-  rational_t numerator_;
+  rational_t numerator_ = 0;
   /// the denominator
-  rational_t denominator_;
-  /// reduce the rational number
+  rational_t denominator_ = 1;
+  /// bring to canonical form (reduced and with a positive denominator)
   void reduce();
 };
 
-/// equal to
-bool operator==(const rational &lhs, const rational &rhs);
-/// not equal to
-bool operator!=(const rational &lhs, const rational &rhs);
-/// unary plus
-rational operator+(rational rhs);
 /// unary minus
 rational operator-(rational rhs);
 /// addition

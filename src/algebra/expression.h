@@ -1,6 +1,8 @@
 #pragma once
 
 #include <map>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "equation.h"
@@ -13,7 +15,7 @@
 class Expression : public Algebra<Expression, SymbolicTerm, scalar_t> {
 public:
   // ==> Constructor <==
-  Expression();
+  Expression() = default;
 
   // ==> Class public interface <==
 
@@ -21,15 +23,15 @@ public:
   Expression &canonicalize();
 
   /// Reindex this sum
-  Expression &reindex(index_map_t &idx_map);
-
-  /// Compare this expression to another one
-  bool operator==(const Expression &other);
+  Expression &reindex(const index_map_t &idx_map);
 
   Expression adjoint() const;
 
   /// Return a string representation
   std::string str() const;
+
+  /// Return a detailed string representation
+  std::string repr() const;
 
   /// Return a LaTeX representation
   std::string latex(const std::string &sep = " \\\\ \n") const;
@@ -48,13 +50,6 @@ public:
   Expression
   vacuum_normal_ordered(bool only_same_index_contractions = false) const;
 
-  // /// @brief Return a normal ordered version of this expression
-  // /// @param only_same_index_contractions only contract operators with the
-  // same
-  // /// indices (default: false), in other words assume that different indices
-  // /// represent different spin orbitals
-  // Expression normal_ordered(bool only_same_index_contractions = false) const;
-
   bool is_vacuum_normal_ordered() const;
 
   void add_from_string(std::string_view s);
@@ -63,10 +58,10 @@ public:
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const Expression &sum);
 
-/// The syntax used to input a tensor expression
-enum class TensorSyntax { wickd, TCE };
-
-///// Create a sum from a string
+/// Create a sum from a string that contains one or more terms, for example
+///     f^{o0}_{v0} - 1/2 t^{o0,o1}_{v0,v1} { a+(v0) a-(o0) }
+/// A string that is empty or contains only white space gives an empty sum. This
+/// function throws an exception if any part of the string cannot be converted
 Expression make_expression(std::string_view s, SymmetryType symmetry);
 
 Expression make_operator_expr(const std::string &label,

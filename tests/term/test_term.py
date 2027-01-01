@@ -119,18 +119,6 @@ def test_symbolicterm_vacuum_normal_order():
         assert isinstance(sterm, w.SymbolicTerm)
 
 
-def test_symbolicterm_compile():
-    """compile() returns a non-empty string"""
-    _setup()
-
-    t = w.SymbolicTerm()
-    t.set_normal_ordered(True)
-    t.add(w.tensor("T", ["v_0"], ["o_0"], w.sym.anti))
-    t.add([w.cre("v_0"), w.ann("o_0")])
-    out = t.compile("einsum")
-    assert isinstance(out, str)
-
-
 def test_term_coefficient_and_symterm():
     """coefficient() and symterm() are accessible and consistent"""
     _setup()

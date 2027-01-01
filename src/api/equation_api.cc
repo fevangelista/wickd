@@ -1,4 +1,5 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/string.h>
 
 #include "algebra/equation.h"
@@ -17,8 +18,7 @@ void export_Equation(nb::module_ &m) {
       .def("rhs_factor", &Equation::rhs_factor)
       .def("__repr__", &Equation::str)
       .def("__str__", &Equation::str)
-      .def("__eq__",
-           [](const Equation &l, const Equation &r) { return l == r; })
+      .def(nb::self == nb::self)
       .def("latex", &Equation::latex)
       .def("compile", &Equation::compile);
 }

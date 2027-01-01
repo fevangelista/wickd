@@ -1,13 +1,17 @@
 #pragma once
 
+#include <compare>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "helpers/hash_utils.hpp"
 #include "index.h"
 #include "wickd-def.h"
 
-/// Enums
+/// The symmetry of a tensor with respect to permutations of its upper or lower
+/// indices. An antisymmetric tensor is antisymmetric with respect to fermionic
+/// indices and symmetric with respect to bosonic indices
 enum class SymmetryType { Symmetric, Antisymmetric, Nonsymmetric };
 
 /// This class represents a tensor labeled with orbital indices.
@@ -16,10 +20,11 @@ class Tensor {
 
 public:
   // ==> Constructors <==
-  explicit Tensor() {}
-
   Tensor(const std::string &label, const std::vector<Index> &lower,
-         const std::vector<Index> &upper, SymmetryType symmetry);
+         const std::vector<Index> &upper, SymmetryType symmetry,
+         bool is_complex_conjugate = false)
+      : label_(label), lower_(lower), upper_(upper), symmetry_(symmetry),
+        is_complex_conjugate_(is_complex_conjugate) {}
 
   // ==> Class public interface <==
 
@@ -38,31 +43,20 @@ public:
   /// Return a reference to the symmetry
   SymmetryType symmetry() const { return symmetry_; }
 
-  /// Set the lower indices
-  void set_lower(const std::vector<Index> &indices) { lower_ = indices; }
-
-  /// Set the upper indices
-  void set_upper(const std::vector<Index> &indices) { upper_ = indices; }
-
-  /// Set the complex conjugate flag
-  void set_complex_conjugate(bool val) { is_complex_conjugate_ = val; }
-
   /// Return a vector containing all indices
   std::vector<Index> indices() const;
 
   /// Reindex this tensor
-  void reindex(index_map_t &idx_map);
+  void reindex(const index_map_t &idx_map);
 
   /// Canonicalize this tensor and return the overall phase factor
-  scalar_t canonicalize();
+  int canonicalize();
 
   /// Return the adjoint of this tensor
   Tensor adjoint() const;
 
   /// Return the rank of the tensor
-  std::int64_t rank() const {
-    return static_cast<std::int64_t>(lower_.size() + upper_.size());
-  }
+  int rank() const { return static_cast<int>(lower_.size() + upper_.size()); }
 
   /// return the signature (number of upper/lower indices in each space)
   std::vector<std::pair<int, int>> signature() const;
@@ -71,19 +65,13 @@ public:
   int symmetry_factor() const;
 
   /// Comparison operator used for sorting
-  bool operator<(Tensor const &other) const;
-
-  /// Comparison operator used for sorting
-  bool operator==(Tensor const &other) const;
+  auto operator<=>(const Tensor &) const = default;
 
   /// Return a string representation
   std::string str() const;
 
   /// Return a LaTeX representation
   std::string latex() const;
-
-  /// Return a compilable representation
-  std::string compile(const std::string &format) const;
 
 private:
   // ==> Class private data <==
@@ -93,7 +81,7 @@ private:
   std::vector<Index> upper_; // upper indices
   SymmetryType symmetry_; // symmetry of the tensor (symmetric, antisymmetric,
                           // or nonsymmetric)
-  bool is_complex_conjugate_ = false; // is this tensor complex conjugated?
+  bool is_complex_conjugate_; // is this tensor complex conjugated?
 };
 
 /// A function to construct a tensor
@@ -115,7 +103,7 @@ template <> struct ankerl::unordered_dense::hash<Tensor> {
     auto h = hash_utils::hash_first(t.label());
     hash_utils::hash_range(h, t.lower());
     hash_utils::hash_range(h, t.upper());
-    hash_utils::hash_combine(h, static_cast<int>(t.symmetry()));
+    hash_utils::hash_combine(h, std::to_underlying(t.symmetry()));
     hash_utils::hash_combine(h, t.is_complex_conjugate());
     return h;
   }

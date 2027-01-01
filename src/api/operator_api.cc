@@ -1,13 +1,12 @@
 #include <nanobind/nanobind.h>
-#include <nanobind/stl/map.h>
+#include <nanobind/operators.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-#include "diagrams/contraction.h"
 #include "diagrams/operator.h"
 #include "diagrams/operator_expression.h"
 #include "diagrams/operator_product.h"
-#include "diagrams/wick_theorem.h"
 
 namespace nb = nanobind;
 using namespace nanobind::literals;
@@ -24,13 +23,19 @@ void export_Operator(nb::module_ &m) {
       .def("num_ops", &Operator::num_ops)
       .def("factor", &Operator::factor)
       .def("adjoint", &Operator::adjoint)
-      .def("__eq__",
-           [](const Operator &l, const Operator &r) { return l == r; })
-      .def("__ne__",
-           [](const Operator &l, const Operator &r) { return l != r; })
-      .def("__lt__",
-           [](const Operator &l, const Operator &r) { return l < r; });
+      .def(nb::self == nb::self)
+      .def("__hash__", &hash_utils::hash_first<Operator>)
+      .def(nb::self < nb::self);
+
   m.def("diag_operator", &make_diag_operator, "Create a Operator object");
+}
+
+void export_OperatorProduct(nb::module_ &m) {
+  nb::class_<OperatorProduct>(m, "OperatorProduct")
+      .def(nb::init<>())
+      .def("__len__", &OperatorProduct::size)
+      .def("num_ops", &OperatorProduct::num_ops)
+      .def("canonicalize", &OperatorProduct::canonicalize);
 }
 
 void export_OperatorExpression(nb::module_ &m) {
@@ -38,32 +43,18 @@ void export_OperatorExpression(nb::module_ &m) {
       .def(nb::init<>())
       .def(nb::init<const OperatorExpression &>())
       .def(nb::init<const std::vector<OperatorProduct> &, scalar_t>(),
-           nb::arg("vec_vec_dop"), nb::arg("factor") = rational(1))
+           "vec_vec_dop"_a, "factor"_a = scalar_t(1))
       .def("size", &OperatorExpression::size)
       .def("add", &OperatorExpression::add)
       .def("adjoint", &OperatorExpression::adjoint)
       .def("add2", &OperatorExpression::add2)
-      .def(
-          "terms",
-          [](const OperatorExpression &self) -> decltype(auto) {
-            return self.terms();
-          },
-          nb::rv_policy::reference_internal)
+      .def("terms", &OperatorExpression::sorted_terms,
+           "Return a list with the products of operators and their "
+           "coefficients")
       .def("__len__", &OperatorExpression::size)
-      .def("__add__",
-           [](OperatorExpression rhs, const OperatorExpression &lhs) {
-             rhs += lhs;
-             return rhs;
-           })
-      .def("__sub__",
-           [](OperatorExpression rhs, const OperatorExpression &lhs) {
-             rhs -= lhs;
-             return rhs;
-           })
-      .def("__eq__",
-           [](const OperatorExpression &rhs, const OperatorExpression &lhs) {
-             return rhs.is_equal(lhs);
-           })
+      .def(nb::self + nb::self)
+      .def(nb::self - nb::self)
+      .def(nb::self == nb::self)
       .def("__repr__", &OperatorExpression::str)
       .def("__str__", &OperatorExpression::str)
       .def("__matmul__",
@@ -71,30 +62,18 @@ void export_OperatorExpression(nb::module_ &m) {
              return lhs * rhs;
            })
       .def("canonicalize", &OperatorExpression::canonicalize);
-  // m.def("op", &make_diag_operator_expression, "label"_a, "components"_a,
-  //       "unique"_a = false,
-  //       nb::call_guard<nb::scoped_ostream_redirect,
-  //                      nb::scoped_estream_redirect>(),
-  //       "Create a OperatorExpression object");
 
-  m.def("op", &make_diag_operator_expression, nb::arg("label"),
-        nb::arg("components"), nb::arg("unique") = false,
-        // nb::call_guard<nb::ostream_redirect>(),
-        "Create an OperatorExpression object");
+  m.def("op", &make_diag_operator_expression, "label"_a, "components"_a,
+        "unique"_a = false, "Create an OperatorExpression object");
 
   m.def(
       "commutator",
       [](nb::args args) {
-        int k = 0;
         OperatorExpression result;
-        for (const auto &arg : args) {
-          OperatorExpression &object = nb::cast<OperatorExpression &>(arg);
-          if (k == 0) {
-            result = object;
-          } else {
-            result = commutator(result, object);
-          }
-          k += 1;
+        for (bool is_first = true; const auto &arg : args) {
+          const auto &expr = nb::cast<const OperatorExpression &>(arg);
+          result = is_first ? expr : commutator(result, expr);
+          is_first = false;
         }
         return result;
       },
@@ -104,12 +83,4 @@ void export_OperatorExpression(nb::module_ &m) {
         "Creates the Baker-Campbell-Hausdorff "
         "expansion of exp(-B) A exp(B) truncated at "
         "a given order n");
-}
-
-void export_OperatorProduct(nb::module_ &m) {
-  nb::class_<OperatorProduct>(m, "OperatorProduct")
-      .def(nb::init<>())
-      .def("__len__", &OperatorProduct::size)
-      .def("num_ops", &OperatorProduct::num_ops)
-      .def("canonicalize", &OperatorProduct::canonicalize);
 }
