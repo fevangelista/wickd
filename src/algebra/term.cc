@@ -1,13 +1,16 @@
 #include "term.h"
 
 std::string Term::str() const {
-  const std::string term_str = SymbolicTerm::str();
-  const std::string coeff_str = coefficient_.str();
-  if (term_str.empty() and coeff_str.empty()) {
+  std::string term_str = SymbolicTerm::str();
+  std::string coeff_str = coefficient_.str();
+  if ((term_str == "") and (coeff_str == "")) {
     return "1";
+  } else if ((term_str == "") and (coeff_str != "")) {
+    return coeff_str;
+  } else if ((term_str != "") and (coeff_str == "")) {
+    return term_str;
   }
-  const bool has_both = not term_str.empty() and not coeff_str.empty();
-  return coeff_str + (has_both ? " " : "") + term_str;
+  return coeff_str + " " + term_str;
 }
 
 std::string Term::latex() const {
@@ -27,5 +30,6 @@ std::string term_latex(const scalar_t &factor, const SymbolicTerm &term,
 }
 
 std::ostream &operator<<(std::ostream &os, const Term &term) {
-  return os << term.str();
+  os << term.str();
+  return os;
 }

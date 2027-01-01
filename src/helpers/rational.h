@@ -29,8 +29,8 @@ public:
   rational(rational_t numerator, rational_t denominator);
   /// initialize with integer (numerator)
   rational(rational_t numerator);
-  /// initialize with an integer of any type. With Boost, a long long int would
-  /// be converted to an int without this constructor
+  /// initialize with integer (numerator). Accepts any type, because with Boost
+  /// a long long int would be converted to an int
   rational(std::integral auto numerator) : numerator_(numerator) {}
   /// return the numerator
   const rational_t &numerator() const { return numerator_; }
@@ -57,7 +57,7 @@ public:
   /// division assignment
   rational &operator/=(const rational &rhs);
 
-  /// equal to (two equal numbers have the same canonical form)
+  /// equal to
   friend bool operator==(const rational &lhs, const rational &rhs) = default;
 
 private:

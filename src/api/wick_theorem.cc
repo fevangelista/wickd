@@ -7,7 +7,6 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the WickTheorem class
 void export_WickTheorem(nb::module_ &m) {
   using enum PrintLevel;
   nb::enum_<PrintLevel>(m, "PrintLevel")

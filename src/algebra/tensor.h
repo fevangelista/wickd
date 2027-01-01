@@ -43,14 +43,13 @@ public:
   /// Return a reference to the symmetry
   SymmetryType symmetry() const { return symmetry_; }
 
-  /// Return a sorted vector containing all the indices without repetitions
+  /// Return a vector containing all indices
   std::vector<Index> indices() const;
 
   /// Reindex this tensor
   void reindex(const index_map_t &idx_map);
 
-  /// Canonicalize this tensor and return the sign of the permutation of the
-  /// indices
+  /// Canonicalize this tensor and return the overall phase factor
   int canonicalize();
 
   /// Return the adjoint of this tensor
@@ -65,8 +64,7 @@ public:
   /// Return the symmetry factor of this tensor
   int symmetry_factor() const;
 
-  /// Comparison operators used for sorting. The members are compared in the
-  /// order in which they are declared
+  /// Comparison operator used for sorting
   auto operator<=>(const Tensor &) const = default;
 
   /// Return a string representation

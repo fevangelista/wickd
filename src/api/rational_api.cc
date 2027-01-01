@@ -8,7 +8,6 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the rational class
 void export_rational(nb::module_ &m) {
   auto numerator = [](const rational &r) {
     return static_cast<long long int>(r.numerator());

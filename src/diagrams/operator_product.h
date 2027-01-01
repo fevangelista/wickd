@@ -6,14 +6,13 @@
 
 class OperatorProduct : public Product<Operator> {
 public:
+  /// Constructors
   using Product<Operator>::Product;
   OperatorProduct(const Product<Operator> &product)
       : Product<Operator>(product) {}
 
-  /// Sort the operators that commute and return the sign of the permutation
-  int canonicalize();
+  scalar_t canonicalize();
 
-  /// The number of second quantized operators
   int num_ops() const;
 };
 

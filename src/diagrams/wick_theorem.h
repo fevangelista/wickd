@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <map>
 #include <string>
 #include <tuple>
@@ -16,13 +17,16 @@ enum class PrintLevel { None, Basic, Summary, Detailed, All };
 class WickTheorem {
 
 public:
+  /// Constructor
+  WickTheorem() = default;
+
   /// Contract a product of operators
-  Expression contract(scalar_t factor, const OperatorProduct &ops, int minrank,
-                      int maxrank);
+  Expression contract(scalar_t factor, const OperatorProduct &ops,
+                      const int minrank, const int maxrank);
 
   /// Contract a product of sums of operators
   Expression contract(scalar_t factor, const OperatorExpression &expr,
-                      int minrank, int maxrank);
+                      const int minrank, const int maxrank);
 
   /// Set the amount of printing
   void set_print(PrintLevel print) { print_ = print; }
@@ -41,7 +45,6 @@ public:
   /// Set the single-threaded mode
   void set_single_threaded(bool val) { single_threaded_ = val; }
 
-  /// Return the time (in seconds) spent in each part of the algorithm
   const std::map<std::string, double> &timers() const { return timers_; }
 
 private:
@@ -68,12 +71,12 @@ private:
 
   bool single_threaded_ = false;
 
-  /// Return true if the messages of a given level are printed
+  /// Return true if the print level is at least the one given
   bool prints(PrintLevel level) const { return print_ >= level; }
 
   //
   // Functions for step 1. of the Wick's theorem algorithm
-  // implemented in wick_theorem_elementary_contractions.cc
+  // implemented in wich_theorem_elementary_contractions.cc
   //
 
   /// Generates all elementary contractions
@@ -82,11 +85,10 @@ private:
   /// Store an elementary contraction
   void add_elementary_contraction(const ElementaryContraction &contraction);
 
-  /// Generates the contractions of a creation and an annihilation operator
-  /// that act on the same space
-  /// @param left_type the type of the operator on the left
-  void elementary_contractions_pair(const OperatorProduct &ops, int s,
-                                    SQOperatorType left_type);
+  /// Generates elementary contractions of occupied spaces if creation_left is
+  /// true, or of unoccupied spaces if it is false
+  void elementary_contractions_pairwise(const OperatorProduct &ops, int s,
+                                        bool creation_left);
 
   /// Generates elementary contractions of general spaces
   void elementary_contractions_general(const OperatorProduct &ops, int s);
@@ -97,29 +99,30 @@ private:
 
   //
   // Functions for step 2. of the Wick's theorem algorithm
-  // implemented in wick_theorem_composite_contractions.cc
+  // implemented in wich_theorem_composite_contractions.cc
   //
 
   /// Generates all composite contractions for a given contraction
   /// pattern stored in ops
-  void generate_composite_contractions(const OperatorProduct &ops, int minrank,
-                                       int maxrank);
+  void generate_composite_contractions(const OperatorProduct &ops,
+                                       const int minrank, const int maxrank);
 
   /// Backtracking algorithm used to generate all contractions product of
   /// elementary contractions
-  /// @param solution the elementary contractions of the current solution
-  /// @param free_ops the operators that are not contracted
-  void generate_contractions_backtrack(std::vector<int> &solution,
-                                       std::vector<GraphMatrix> &free_ops,
-                                       int minrank, int maxrank);
+  void generate_contractions_backtrack(
+      std::vector<int> &solution,
+      std::vector<GraphMatrix> &free_graph_matrix_vec, const int minrank,
+      const int maxrank);
 
-  /// Store a contraction found by the backtracking algorithm
-  void add_contraction(const std::vector<int> &solution,
-                       const std::vector<GraphMatrix> &free_ops, int free_rank);
+  /// Process a contraction (store it) found by the backtracking algorithm
+  void
+  process_contraction(const std::vector<int> &solution,
+                      const std::vector<GraphMatrix> &free_graph_matrix_vec,
+                      const int free_rank);
 
   //
   // Functions for step 3. of the Wick's theorem algorithm
-  // implemented in wick_theorem_process_contractions.cc
+  // implemented in wich_theorem_process_contractions.cc
   //
 
   /// Process the contractions generated in step 2. using at most one thread
@@ -127,12 +130,11 @@ private:
   Expression process_contractions(scalar_t factor, const OperatorProduct &ops);
 
   /// Process one contraction and add the time spent to timers. This function
-  /// is called concurrently, so it does not modify this object
-  /// @param n the position of the contraction in contractions_
+  /// is called concurrently, so it must not modify any data member
   std::pair<SymbolicTerm, scalar_t>
-  process_contraction(scalar_t factor, const OperatorProduct &ops,
-                      std::size_t n,
-                      std::map<std::string, double> &timers) const;
+  process_single_contraction(const OperatorProduct &ops, std::size_t n,
+                             scalar_t factor,
+                             std::map<std::string, double> &timers) const;
 
   /// Apply the contraction to this set of operators and produce a term
   std::pair<SymbolicTerm, scalar_t>
@@ -140,10 +142,27 @@ private:
                        const CompositeContraction &contractions,
                        scalar_t factor) const;
 
-  /// Create a canonical contraction graph. Implemented in
-  /// wick_theorem_canonicalize_graph.cc
-  /// @return the sorted operators and contractions, and the sign of the
-  /// permutation of the operators
+  /// The position of the legs of one operator in the vector of second quantized
+  /// operators. For each space, stores the first one and the one past the last
+  struct OpLegs {
+    std::array<std::pair<int, int>, max_orbital_spaces> cre;
+    std::array<std::pair<int, int>, max_orbital_spaces> ann;
+  };
+
+  /// Return the tensors and operators correspoding to a product of operators
+  std::tuple<std::vector<Tensor>, std::vector<SQOperator>, std::vector<OpLegs>>
+  contraction_tensors_sqops(const OperatorProduct &ops) const;
+
+  std::vector<int>
+  elements_vec_to_pos(const ElementaryContraction &elements_vec,
+                      std::vector<GraphMatrix> &ops_offset,
+                      const std::vector<OpLegs> &op_legs, bool creation) const;
+
+  /// Return the combinatorial factor corresponding to a contraction pattern
+  scalar_t combinatorial_factor(const OperatorProduct &ops,
+                                const CompositeContraction &contractions) const;
+
+  // Create a canonical contraction graph
   std::tuple<OperatorProduct, CompositeContraction, int>
   canonicalize_contraction_graph(
       const OperatorProduct &ops,

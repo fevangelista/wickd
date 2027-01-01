@@ -31,7 +31,7 @@ public:
   void set_normal_ordered(bool val) { normal_ordered_ = val; }
   void set(const std::vector<SQOperator> &ops) { operators_ = ops; }
 
-  /// Add one or more SQOperators to the right
+  /// Add one or more SQOperators to the left
   void add(const SQOperator &op) { operators_.push_back(op); }
   void add(const std::vector<SQOperator> &ops) { operators_ *= ops; }
 
@@ -53,8 +53,7 @@ public:
   /// Apply a re-indexing map to this symbolic term
   void reindex(const index_map_t &idx_map);
 
-  /// Canonicalize this term and return the sign of the permutation of the
-  /// indices and of the operators
+  /// Canonicalize this term and return the overall phase factor
   int canonicalize();
 
   /// Return the adjoint of this symbolic term
@@ -75,7 +74,7 @@ public:
   /// Sort tensors into a canonical order (does not reindex)
   void sort_tensors();
 
-  /// Comparison operators used for sorting. The tensors are compared first
+  /// Comparison operator used for sorting
   auto operator<=>(const SymbolicTerm &other) const {
     return std::tie(tensors_, operators_, normal_ordered_) <=>
            std::tie(other.tensors_, other.operators_, other.normal_ordered_);
@@ -104,24 +103,22 @@ private:
 
   // ==> Class private functions <==
 
-  /// For each of the other tensors, the label and the number of indices per
-  /// space that are shared with a tensor
+  // Used in the canonicalization routine to find how the indices of a tensor
+  // connect to all the other tensors
   using connectivity_t = std::vector<std::pair<std::string, std::vector<int>>>;
-
-  /// Used in the canonicalization routine to find how the lower or the upper
-  /// indices of a tensor connect to all the other tensors
   connectivity_t tensor_connectivity(const Tensor &t, bool upper) const;
 
-  /// Sort the tensors in an order that depends as little as possible on the
-  /// names of the indices
-  void sort_tensors_by_connectivity();
+  /// Sort the tensors according to a score function
+  void sort_tensors_by_score();
 
-  /// Assign new names to the indices in the order in which they appear
+  /// Relabel indices of tensors and operators
   void relabel_indices();
 
-  /// Return true if the operators can be reordered without generating
-  /// contractions
-  bool can_reorder_operators() const;
+  /// Return true if a product of operators that is not normal ordered can be
+  /// reordered without generating contractions. This is not possible if an
+  /// annihilation operator precedes a creation operator that acts on the same
+  /// space
+  bool can_reorder() const;
 };
 
 // Helper functions
@@ -134,7 +131,8 @@ SymbolicTerm operator*(SymbolicTerm lhs, const SymbolicTerm &rhs);
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const SymbolicTerm &term);
 
-/// Hash specialization for SymbolicTerm
+/// Hash specialization for SymbolicTerm (pair<Product<SQOperator>,
+/// vector<Tensor>>)
 template <> struct ankerl::unordered_dense::hash<SymbolicTerm> {
   uint64_t operator()(SymbolicTerm const &t) const noexcept {
     auto h = hash_utils::hash_first(t.normal_ordered());

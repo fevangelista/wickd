@@ -96,7 +96,7 @@ set(SRC_LIST
   src/diagrams/wick_theorem_canonicalize_graph.cc
   src/diagrams/wick_theorem_composite_contractions.cc
   src/diagrams/wick_theorem_elementary_contractions.cc
-  src/diagrams/wick_theorem_print.cc
+  src/diagrams/wick_theorem_helpers.cc
   src/diagrams/wick_theorem_process_contractions.cc
   src/helpers/combinatorics.cc
   src/helpers/helpers.cc

@@ -22,7 +22,13 @@ public:
 
   void canonicalize();
 
-  OperatorExpression adjoint() const;
+  OperatorExpression adjoint() const {
+    OperatorExpression expr;
+    for (const auto &[e, c] : terms_) {
+      expr.add(e.adjoint(), c);
+    }
+    return expr;
+  }
 
   /// Return a string representation of the operator
   std::string str() const;

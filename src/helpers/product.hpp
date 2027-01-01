@@ -4,7 +4,6 @@
 #include <ranges>
 #include <vector>
 
-/// A product of noncommuting elements
 template <class T> class Product {
 public:
   Product() = default;
@@ -17,10 +16,8 @@ public:
 
   void push_back(const T &e) { elements_.push_back(e); }
 
-  /// Products are compared element by element
   auto operator<=>(const Product &) const = default;
 
-  /// Return the product of the adjoint of the elements in the opposite order
   Product adjoint() const {
     Product result;
     for (const auto &e : elements_ | std::views::reverse) {
@@ -41,8 +38,9 @@ public:
   std::vector<T> &vec() { return elements_; }
 
   /// @brief Multiplication assignment operator
-  /// @param rhs the product to multiply by
+  /// @param rhs the term to multiply by
   Product &operator*=(const Product &rhs) {
+    // Add the elements of the second product
     elements_.insert(elements_.end(), rhs.elements_.begin(),
                      rhs.elements_.end());
     return *this;

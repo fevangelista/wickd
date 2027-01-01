@@ -9,7 +9,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the OrbitalSpaceInfo class
+/// Export the Indexclass
 void export_OrbitalSpaceInfo(nb::module_ &m) {
   nb::class_<OrbitalSpaceInfo>(m, "OrbitalSpaceInfo")
       .def(nb::init<>())

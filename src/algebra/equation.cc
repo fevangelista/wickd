@@ -1,6 +1,6 @@
 #include <stdexcept>
 
-#include <fmt/core.h>
+#include <fmt/core.h> // for fmt::format
 
 #include "equation.h"
 #include "expression.h"
@@ -9,7 +9,7 @@
 
 Expression Equation::rhs_expression() const {
   Expression expr;
-  expr.add(rhs_, factor_);
+  expr.add(rhs(), rhs_factor());
   return expr;
 }
 
@@ -29,91 +29,93 @@ std::string Equation::latex() const {
 namespace {
 
 /// Assigns a letter to each index of an einsum contraction
-class EinsumLetters {
+class EinsumIndices {
 public:
-  /// Return the letters of the upper and lower indices of a tensor
-  std::string operator()(const Tensor &tensor) {
-    std::string result;
-    for (const auto &index : tensor.upper()) {
-      result += letter(index);
+  std::string get_unique_tensor_indices(const Tensor &t) {
+    std::string indices;
+    for (const auto &l : t.upper()) {
+      indices += get_unique_index(l);
     }
-    for (const auto &index : tensor.lower()) {
-      result += letter(index);
+    for (const auto &l : t.lower()) {
+      indices += get_unique_index(l);
     }
-    return result;
+    return indices;
   }
 
 private:
-  /// Return the letter of an index. Use the label of the index if it is a
-  /// letter that is still available, or else the first available letter
-  char letter(const Index &index) {
-    if (const auto it = letters_.find(index); it != letters_.end()) {
+  char get_unique_index(const Index &index) {
+    // is this index (something like "i" or "o2") in the map? If not, figure out
+    // what it corresponds to.
+    if (const auto it = index_map_.find(index); it != index_map_.end()) {
       return it->second;
     }
-    if (available_.empty()) {
+    if (unused_indices_.empty()) {
       throw std::runtime_error("Equation::compile() - einsum supports at most "
                                "52 different indices");
     }
-    const std::string label = index.latex();
-    const bool use_label = label.size() == 1 and available_.contains(label);
-    const char letter = use_label ? label[0] : available_[0];
-    std::erase(available_, letter);
-    letters_[index] = letter;
-    return letter;
+    const std::string s = index.latex();
+    // if this character is unused, use it
+    // if it is used, grab the first available index
+    const bool is_unused = s.size() == 1 and unused_indices_.contains(s);
+    const char unique_index = is_unused ? s[0] : unused_indices_[0];
+    // erase this character from the available characters to avoid reusing
+    std::erase(unused_indices_, unique_index);
+    index_map_[index] = unique_index;
+    return unique_index;
   }
 
-  std::string available_ =
+  ankerl::unordered_dense::map<Index, char> index_map_;
+  std::string unused_indices_ =
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  ankerl::unordered_dense::map<Index, char> letters_;
 };
 
-/// Return the labels of the spaces of the upper and lower indices of a tensor
-std::string space_labels(const Tensor &tensor) {
-  std::string result;
-  for (const auto &index : tensor.upper()) {
-    result += orbital_subspaces->label(index.space());
+std::string space_labels(const Tensor &t) {
+  std::string labels;
+  for (const auto &l : t.upper()) {
+    labels += orbital_subspaces->label(l.space());
   }
-  for (const auto &index : tensor.lower()) {
-    result += orbital_subspaces->label(index.space());
+  for (const auto &l : t.lower()) {
+    labels += orbital_subspaces->label(l.space());
   }
-  return result;
+  return labels;
 }
 
 } // namespace
 
 std::string Equation::compile(const std::string &format) const {
   if (format != "einsum") {
-    throw std::runtime_error(
-        fmt::format("Equation::compile() - the argument '{}' is not valid. The "
-                    "only choice is 'einsum'",
-                    format));
+    throw std::runtime_error("Equation::compile() - the argument '" + format +
+                             "' is not valid. The only choice is 'einsum'");
   }
-  if (lhs_.tensors().size() != 1 or lhs_.nops() + rhs_.nops() > 0) {
+  if (lhs().tensors().size() != 1 or lhs().nops() + rhs().nops() > 0) {
     throw std::runtime_error(
-        "Equation::compile() - conversion to einsum requires one tensor on the "
-        "left-hand side and no second quantized operators");
+        "Equation::compile() - conversion to einsum requires one tensor on "
+        "the left-hand side and no second quantized operators");
   }
 
-  // the letters of the right-hand side are assigned first
-  EinsumLetters letters;
-  std::vector<std::string> rhs_letters;
-  for (const auto &tensor : rhs_.tensors()) {
-    rhs_letters.push_back(letters(tensor));
-  }
-  const auto &lhs_tensor = lhs_.tensors()[0];
+  const auto &lhs_tensor = lhs().tensors()[0];
 
-  std::vector<std::string> arguments{
-      fmt::format("\"{}->{}\"", join(rhs_letters), letters(lhs_tensor))};
-  for (const auto &tensor : rhs_.tensors()) {
-    arguments.push_back(
-        fmt::format("{}[\"{}\"]", tensor.label(), space_labels(tensor)));
+  EinsumIndices einsum_indices;
+  std::vector<std::string> indices_vec;
+  for (const auto &t : rhs().tensors()) {
+    indices_vec.push_back(einsum_indices.get_unique_tensor_indices(t));
   }
-  arguments.push_back("optimize=\"optimal\"");
+
+  std::vector<std::string> args_vec;
+  args_vec.push_back("\"" + join(indices_vec) + "->" +
+                     einsum_indices.get_unique_tensor_indices(lhs_tensor) +
+                     "\"");
+  for (const auto &t : rhs().tensors()) {
+    args_vec.push_back(t.label() + "[\"" + space_labels(t) + "\"]");
+  }
+  args_vec.push_back("optimize=\"optimal\"");
+
   return fmt::format("{}{} += {} * np.einsum({})", lhs_tensor.label(),
-                     space_labels(lhs_tensor), factor_.to_decimal(9),
-                     join(arguments));
+                     space_labels(lhs_tensor), rhs_factor().to_decimal(9),
+                     join(args_vec));
 }
 
 std::ostream &operator<<(std::ostream &os, const Equation &eterm) {
-  return os << eterm.str();
+  os << eterm.str();
+  return os;
 }

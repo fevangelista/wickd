@@ -25,8 +25,8 @@ long long int binomial(int n, int k) {
 }
 
 int permutation_sign(const std::vector<int> &vec) {
-  // A quadratic algorithm to compute the sign of a permutation
-  // http://math.stackexchange.com/questions/65923/how-does-one-compute-the-sign-of-a-permutation
+  /// A quadratic algorithm to compute the sign of a permutation
+  /// http://math.stackexchange.com/questions/65923/how-does-one-compute-the-sign-of-a-permutation
   int sign = 1;
   for (auto i = 0uz; i < vec.size(); ++i) {
     for (auto j = i + 1; j < vec.size(); ++j) {

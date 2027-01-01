@@ -11,7 +11,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the Expression class
+/// Export the Indexclass
 void export_Expression(nb::module_ &m) {
   nb::class_<Expression>(m, "Expression")
       .def(nb::init<>())
@@ -32,7 +32,7 @@ void export_Expression(nb::module_ &m) {
             lhs.add(term.symterm(), term.coefficient());
             return lhs;
           },
-          nb::is_operator())
+          nb::is_operator()) // Bind in-place addition with Term
       .def(
           "__iadd__",
           [](Expression &lhs,
@@ -40,14 +40,14 @@ void export_Expression(nb::module_ &m) {
             lhs += term;
             return lhs;
           },
-          nb::is_operator())
+          nb::is_operator()) // Bind in-place addition with Term
       .def(
           "__iadd__",
           [](Expression &lhs, const SymbolicTerm &term) -> Expression & {
             lhs.add(term);
             return lhs;
           },
-          nb::is_operator())
+          nb::is_operator()) // Bind in-place addition with Term
       .def("__iter__",
            [](const Expression &e) {
              return nb::iter(nb::cast(e.sorted_terms()));

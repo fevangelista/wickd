@@ -11,7 +11,6 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the Operator class
 void export_Operator(nb::module_ &m) {
   nb::class_<Operator>(m, "Operator")
       .def(nb::init<const std::string &, const std::vector<int> &,
@@ -31,18 +30,14 @@ void export_Operator(nb::module_ &m) {
   m.def("diag_operator", &make_diag_operator, "Create a Operator object");
 }
 
-/// Export the OperatorProduct class
 void export_OperatorProduct(nb::module_ &m) {
   nb::class_<OperatorProduct>(m, "OperatorProduct")
       .def(nb::init<>())
       .def("__len__", &OperatorProduct::size)
       .def("num_ops", &OperatorProduct::num_ops)
-      .def("canonicalize", [](OperatorProduct &product) {
-        return scalar_t(product.canonicalize());
-      });
+      .def("canonicalize", &OperatorProduct::canonicalize);
 }
 
-/// Export the OperatorExpression class
 void export_OperatorExpression(nb::module_ &m) {
   nb::class_<OperatorExpression>(m, "OperatorExpression")
       .def(nb::init<>())

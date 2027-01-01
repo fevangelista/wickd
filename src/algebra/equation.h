@@ -21,7 +21,7 @@ public:
   /// Return the symbolic term on the right-hand side of the equation
   const SymbolicTerm &rhs() const { return rhs_; }
 
-  /// Return the factor for the right-hand side of the equation
+  /// Return the factor for the left-hand side equation
   const scalar_t &rhs_factor() const { return factor_; }
 
   /// Return the right-hand side of the equation
@@ -42,12 +42,14 @@ public:
 private:
   // ==> Class private data <==
 
-  /// The left-hand term
-  SymbolicTerm lhs_;
   /// The right-hand term
+  SymbolicTerm lhs_;
+  /// The left-hand term
   SymbolicTerm rhs_;
-  /// The factor of the right-hand side
+  /// The factor of the left-hand side
   scalar_t factor_;
+
+  // ==> Class private functions <==
 };
 
 /// Print to an output stream

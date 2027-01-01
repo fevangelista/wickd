@@ -19,7 +19,6 @@ enum class SpaceType {
 /// The type of field
 enum class FieldType { Fermion, Boson };
 
-/// An orbital space
 struct OrbitalSpace {
   char label;
   FieldType field_type;
@@ -63,7 +62,7 @@ public:
   /// @return the field type
   FieldType field_type(int pos) const { return space(pos).field_type; }
 
-  /// @return true if the operators of this space are fermions
+  /// @return true if this space is fermionic
   bool is_fermionic(int pos) const {
     return field_type(pos) == FieldType::Fermion;
   }
@@ -100,7 +99,6 @@ private:
   std::vector<OrbitalSpace> spaces_;
 };
 
-/// The orbital spaces used by all the objects
 extern const std::shared_ptr<OrbitalSpaceInfo> orbital_subspaces;
 
 /// Used to convert a string (e.g., "unoccupied") to a SpaceType

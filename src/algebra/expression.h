@@ -14,6 +14,9 @@
 /// A class to represent an algebraic expression
 class Expression : public Algebra<Expression, SymbolicTerm, scalar_t> {
 public:
+  // ==> Constructor <==
+  Expression() = default;
+
   // ==> Class public interface <==
 
   /// Canonicalize this sum
@@ -27,8 +30,7 @@ public:
   /// Return a string representation
   std::string str() const;
 
-  /// Return a detailed representation that shows all the properties of the
-  /// terms, one per line
+  /// Return a detailed string representation
   std::string repr() const;
 
   /// Return a LaTeX representation

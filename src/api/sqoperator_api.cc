@@ -8,7 +8,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the SQOperator class
+/// Export the Indexclass
 void export_SQOperator(nb::module_ &m) {
   using enum SQOperatorType;
   nb::enum_<FieldType>(m, "stat")

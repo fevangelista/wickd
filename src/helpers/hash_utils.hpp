@@ -1,7 +1,5 @@
 #pragma once
 
-#include <ranges>
-
 #include "helpers/unordered_dense.h"
 
 /// Utilities for building ankerl::unordered_dense hash specializations.
@@ -19,7 +17,8 @@
 namespace hash_utils {
 
 /// Hash a single value — use this to seed h for the first field.
-template <typename T> inline uint64_t hash_first(const T &v) {
+template <typename T>
+inline uint64_t hash_first(const T &v) {
   return ankerl::unordered_dense::hash<T>{}(v);
 }
 
@@ -30,12 +29,13 @@ inline void hash_combine(uint64_t &h, uint64_t v) {
 }
 
 /// Hash value v using ankerl::unordered_dense::hash<T> and mix into seed.
-template <typename T> inline void hash_combine(uint64_t &h, const T &v) {
+template <typename T>
+inline void hash_combine(uint64_t &h, const T &v) {
   hash_combine(h, ankerl::unordered_dense::hash<T>{}(v));
 }
 
 /// Hash every element of range and mix each into seed.
-template <std::ranges::input_range Range>
+template <typename Range>
 inline void hash_range(uint64_t &h, const Range &r) {
   for (const auto &v : r) {
     hash_combine(h, v);

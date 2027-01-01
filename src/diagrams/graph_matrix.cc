@@ -1,7 +1,8 @@
 #include <algorithm>
+#include <numeric>
 #include <stdexcept>
 
-#include <fmt/core.h>
+#include <fmt/core.h> // for fmt::format
 
 #include "graph_matrix.h"
 #include "helpers/helpers.h"
@@ -22,11 +23,11 @@ GraphMatrix::GraphMatrix(const std::vector<int> &cre,
 }
 
 int GraphMatrix::num_ops() const {
-  int result = 0;
-  for (const auto &[ncre, nann] : elements_) {
-    result += ncre + nann;
+  int r = 0;
+  for (const auto &pair : elements_) {
+    r += pair.first + pair.second;
   }
-  return result;
+  return r;
 }
 
 bool GraphMatrix::contains(const GraphMatrix &other) const {
@@ -61,30 +62,28 @@ GraphMatrix GraphMatrix::adjoint() const {
 }
 
 std::string GraphMatrix::str() const {
-  std::vector<std::string> words;
+  std::vector<std::string> cv;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    words.insert(words.end(), cre(s), {orbital_subspaces->label(s), '+'});
+    cv.insert(cv.end(), cre(s), {orbital_subspaces->label(s), '+'});
   }
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    words.insert(words.end(), ann(s), {orbital_subspaces->label(s)});
+    cv.insert(cv.end(), ann(s), {orbital_subspaces->label(s)});
   }
-  return join(words, " ");
+  return join(cv, " ");
 }
 
 std::ostream &operator<<(std::ostream &os, const GraphMatrix &v) {
-  return os << v.str();
+  os << v.str();
+  return os;
 }
 
 int sum_num_ops(const std::vector<GraphMatrix> &graph_matrices) {
-  int result = 0;
-  for (const auto &graph_matrix : graph_matrices) {
-    result += graph_matrix.num_ops();
-  }
-  return result;
+  return std::accumulate(graph_matrices.begin(), graph_matrices.end(), 0,
+                         [&](int a, const auto &b) { return a + b.num_ops(); });
 }
 
 std::string to_string(const std::vector<GraphMatrix> &elements_vec) {
-  // print one line for each space
+  // print the creation operator above
   std::vector<std::string> lines;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
     std::string line;

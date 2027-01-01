@@ -22,7 +22,6 @@ public:
   /// Return the coefficient
   const scalar_t &coefficient() const { return coefficient_; }
 
-  /// Return this term without the coefficient
   SymbolicTerm symterm() const { return *this; }
 
   /// Return a string representation

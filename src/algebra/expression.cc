@@ -1,58 +1,60 @@
 #include <algorithm>
 #include <array>
-#include <ranges>
 #include <regex>
 #include <stdexcept>
 #include <utility>
 
-#include <fmt/core.h>
+#include <fmt/core.h> // for fmt::format
 
-#include "expression.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
 
+#include "expression.h"
+
 Expression &Expression::canonicalize() {
-  Expression result;
-  for (const auto &[symterm, c] : terms_) {
-    SymbolicTerm term(symterm);
-    const int sign = term.canonicalize();
-    result.add(term, sign * c);
+  Expression canonical_terms;
+  for (const auto &[k, v] : terms_) {
+    SymbolicTerm term{k};
+    scalar_t factor = term.canonicalize();
+    factor *= v;
+    canonical_terms.add(term, factor);
   }
-  *this = std::move(result);
+  *this = std::move(canonical_terms); // move to avoid copying
   return *this;
 }
 
 Expression Expression::adjoint() const {
-  Expression result;
-  for (const auto &[symterm, c] : terms_) {
-    result.add(symterm.adjoint(), c);
+  Expression expr;
+  for (const auto &[e, c] : terms_) {
+    expr.add(e.adjoint(), c);
   }
-  return result;
+  return expr;
 }
 
 Expression &Expression::reindex(const index_map_t &idx_map) {
-  Expression result;
-  for (const auto &[symterm, c] : terms_) {
-    SymbolicTerm term(symterm);
+  Expression reindexed_terms;
+  for (const auto &[k, v] : terms_) {
+    SymbolicTerm term{k};
     term.reindex(idx_map);
-    result.add(term, c);
+    reindexed_terms.add(term, v);
   }
-  *this = std::move(result);
+  *this = std::move(reindexed_terms);
   return *this;
 }
 
 std::string Expression::str() const {
   std::vector<std::string> str_vec;
   for (const auto &[symterm, c] : sorted_terms()) {
-    // don't show the sign of the first term unless it's negative
-    std::string factor_str = c.str(not str_vec.empty());
     const std::string symterm_str = symterm.str();
-    // the factors 1 and -1 are represented by a sign
-    const bool is_sign =
+    // don't show the first element sign unless it's negative
+    std::string factor_str = c.str(not str_vec.empty());
+    // rational(1,1).str() returns "", so we need to handle the case of
+    // a pure scalar term with no operator
+    const bool is_one =
         factor_str.empty() or factor_str == "+" or factor_str == "-";
-    if (symterm_str.empty() and is_sign) {
+    if (symterm_str.empty() and is_one) {
       factor_str += "1";
-    } else if (not symterm_str.empty() and not is_sign) {
+    } else if (not symterm_str.empty() and not is_one) {
       factor_str += " ";
     }
     str_vec.push_back(factor_str + symterm_str);
@@ -84,8 +86,10 @@ std::string Expression::repr() const {
 
 std::string Expression::latex(const std::string &sep) const {
   std::vector<std::string> str_vec;
-  for (const auto &[symterm, c] : sorted_terms()) {
-    str_vec.push_back(term_latex(c, symterm, str_vec.empty()));
+  bool first = true;
+  for (const auto &[term, factor] : sorted_terms()) {
+    str_vec.push_back(term_latex(factor, term, first));
+    first = false;
   }
   return join(str_vec, sep);
 }
@@ -97,35 +101,43 @@ Expression::to_manybody_equation(const std::string &label) const {
     std::vector<Index> lower;
     std::vector<Index> upper;
     for (const auto &op : term.ops()) {
-      (op.is_creation() ? lower : upper).push_back(op.index());
+      if (op.type() == SQOperatorType::Creation) {
+        lower.push_back(op.index());
+      } else {
+        // upper indices are read in reverse order
+        upper.insert(upper.begin(), op.index());
+      }
     }
-    // the annihilation operators are in the opposite order of the upper indices
-    std::ranges::reverse(upper);
-
-    const Tensor lhs_tensor(label, lower, upper, SymmetryType::Antisymmetric);
-
-    // convert the signature to a string, e.g., "ov|vo"
-    std::string upper_spaces;
-    std::string lower_spaces;
-    for (int space = 0; const auto &[nupper, nlower] : lhs_tensor.signature()) {
-      const char space_label = orbital_subspaces->label(space++);
-      upper_spaces.append(nupper, space_label);
-      lower_spaces.insert(0, nlower, space_label);
+    SymbolicTerm lhs;
+    Tensor lhs_tensor(label, lower, upper, SymmetryType::Antisymmetric);
+    auto signature = lhs_tensor.signature();
+    // convert the signature to a string (to bypass limitations of pybind11)
+    std::string signature_str_upper;
+    std::string signature_str_lower;
+    int pos = 0;
+    for (const auto &[u, l] : signature) {
+      signature_str_upper += std::string(u, orbital_subspaces->label(pos));
+      signature_str_lower += std::string(l, orbital_subspaces->label(pos));
+      pos += 1;
     }
+    std::ranges::reverse(signature_str_lower);
+    auto signature_str = signature_str_upper + "|" + signature_str_lower;
+    lhs.add(lhs_tensor);
 
-    const SymbolicTerm lhs(false, {}, {lhs_tensor});
-    const SymbolicTerm rhs(false, {}, term.tensors());
-    result[upper_spaces + "|" + lower_spaces].emplace_back(lhs, rhs, factor);
+    SymbolicTerm rhs(false, {}, term.tensors());
+    result[signature_str].push_back(Equation(lhs, rhs, factor));
   }
   return result;
 }
 
 void Expression::add_from_string(std::string_view s) {
-  *this += make_expression(s, SymmetryType::Antisymmetric);
+  auto expr = make_expression(s, SymmetryType::Antisymmetric);
+  *this += expr;
 }
 
 std::ostream &operator<<(std::ostream &os, const Expression &sum) {
-  return os << sum.str();
+  os << sum.str();
+  return os;
 }
 
 Expression make_operator_expr(const std::string &label,
@@ -133,37 +145,43 @@ Expression make_operator_expr(const std::string &label,
                               bool normal_ordered, SymmetryType symmetry,
                               scalar_t coefficient) {
   Expression result;
-  for (const std::string &component : components) {
-    // the indices of the creation operators of a space are followed by those of
-    // the annihilation operators, which are numbered in the opposite order
-    const auto operators = parse_operators(component);
-    std::vector<int> num_cre(orbital_subspaces->num_spaces(), 0);
-    std::vector<int> num_ops(orbital_subspaces->num_spaces(), 0);
-    for (const char space_label : operators | std::views::keys) {
-      num_ops[orbital_subspaces->label_to_space(space_label)] += 1;
+  for (const std::string &s : components) {
+    const auto operators = parse_operators(s);
+
+    std::vector<int> cre_count(orbital_subspaces->num_spaces(), 0);
+    std::vector<int> ann_count(orbital_subspaces->num_spaces(), 0);
+    for (const auto &[space_label, is_creation] : operators) {
+      int space = orbital_subspaces->label_to_space(space_label);
+      ann_count[space] += 1;
     }
 
     std::vector<Index> cre;
     std::vector<Index> ann;
+
+    // parse "v+ o"
     for (const auto &[space_label, is_creation] : operators) {
-      const int space = orbital_subspaces->label_to_space(space_label);
+      int space = orbital_subspaces->label_to_space(space_label);
       if (is_creation) {
-        cre.emplace_back(space, num_cre[space]++);
+        auto idx = Index(space, cre_count[space]);
+        cre.push_back(idx);
+        cre_count[space] += 1;
       } else {
-        ann.emplace_back(space, --num_ops[space]);
+        ann_count[space] -= 1;
+        auto idx = Index(space, ann_count[space]);
+        ann.push_back(idx);
       }
     }
-
     SymbolicTerm term;
     term.set_normal_ordered(normal_ordered);
-    for (const auto &index : cre) {
-      term.add(SQOperator(SQOperatorType::Creation, index));
+    for (const auto &c : cre) {
+      term.add(SQOperator(SQOperatorType::Creation, c));
     }
-    for (const auto &index : ann) {
-      term.add(SQOperator(SQOperatorType::Annihilation, index));
+    for (const auto &a : ann) {
+      term.add(SQOperator(SQOperatorType::Annihilation, a));
     }
     std::ranges::reverse(ann);
-    term.add(Tensor(label, cre, ann, symmetry));
+    Tensor tensor(label, cre, ann, symmetry);
+    term.add(tensor);
     result.add(term, coefficient);
   }
   return result;

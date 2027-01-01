@@ -10,7 +10,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the Index class
+/// Export the Indexclass
 void export_Index(nb::module_ &m) {
   nb::class_<Index>(m, "Index")
       .def(nb::init<int, int>())

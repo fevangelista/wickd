@@ -14,8 +14,10 @@ bool SQOperator::normal_ordered_less(SQOperator const &other) const {
   // 2. if both operators are quasi-particle creation or annihilation operators,
   // then we compare the space and the index. The space is compared in the
   // reverse order for quasi-particle annihilation operators.
-  return is_quasiparticle_creation() ? index() < other.index()
-                                     : other.index() < index();
+  if (is_quasiparticle_creation()) {
+    return index() < other.index();
+  }
+  return other.index() < index();
 }
 
 std::string SQOperator::str() const {
@@ -34,10 +36,12 @@ SQOperator SQOperator::adjoint() const {
 }
 
 scalar_t SQOperator::commutator_factor(const SQOperator &other) const {
-  // swapping two operators gives a minus sign only if they are both fermions
-  const bool are_fermions = field_type() == FieldType::Fermion and
-                            other.field_type() == FieldType::Fermion;
-  return scalar_t(are_fermions ? -1 : 1);
+  // if both operators are fermionic, return -1
+  if (field_type() == FieldType::Fermion and
+      other.field_type() == FieldType::Fermion) {
+    return -scalar_t(1);
+  }
+  return scalar_t(1);
 }
 
 std::string SQOperator::compile(const std::string &) const {
@@ -50,5 +54,6 @@ SQOperator make_sqoperator(const std::string &index, SQOperatorType type) {
 }
 
 std::ostream &operator<<(std::ostream &os, const SQOperator &op) {
-  return os << op.str();
+  os << op.str();
+  return os;
 }

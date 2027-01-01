@@ -5,7 +5,7 @@
 
 namespace nb = nanobind;
 
-/// Export the combinatorics functions
+/// Export the combinatorics
 void export_combinatorics(nb::module_ &m) {
   m.def("integer_partitions", &integer_partitions);
 }

@@ -67,6 +67,9 @@ public:
   /// Return a string representation of the operator
   std::string str() const;
 
+  /// Write a string representation of the operator to a stream
+  friend std::ostream &operator<<(std::ostream &os, const GraphMatrix &v);
+
 private:
   /// This object stores the number of creation/annihilation
   /// operators in each space. This initializes it to all zeros
@@ -74,9 +77,6 @@ private:
 };
 
 // Helper functions
-
-/// Write a string representation of the operator to a stream
-std::ostream &operator<<(std::ostream &os, const GraphMatrix &v);
 
 /// Return the sum of the number creation and annihilation operator for a vector
 /// of graph matrices

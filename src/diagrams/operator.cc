@@ -1,7 +1,8 @@
-#include "operator.h"
 #include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
+
+#include "operator.h"
 
 scalar_t Operator::factor() const {
   scalar_t result = 1;
@@ -23,49 +24,52 @@ int Operator::ann(int space) const {
 }
 
 int Operator::num_fermionic_ops() const {
-  int result = 0;
+  int r = 0;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
     if (orbital_subspaces->is_fermionic(s)) {
-      result += graph_matrix_.num_ops(s);
+      r += graph_matrix_.num_ops(s);
     }
   }
-  return result;
+  return r;
 }
 
 std::string Operator::str() const {
-  const int num_spaces = orbital_subspaces->num_spaces();
-  auto space_label = [](int s) {
-    return std::string(1, orbital_subspaces->label(s));
-  };
-
-  std::vector<std::string> words;
+  std::vector<std::string> s;
   if (const scalar_t f = factor(); f != 1) {
-    words.push_back(f.str());
+    s.push_back(f.str(false));
   }
-  words.push_back(label_);
-  words.push_back("{");
-  for (int s = 0; s < num_spaces; ++s) {
-    words.insert(words.end(), cre(s), space_label(s) + "+");
+  s.push_back(label_);
+  s.push_back("{");
+  for (int i = 0; i < orbital_subspaces->num_spaces(); ++i) {
+    s.insert(s.end(), cre(i), {orbital_subspaces->label(i), '+'});
   }
-  // the spaces of the annihilation operators are in the opposite order
-  for (int s = num_spaces - 1; s >= 0; --s) {
-    words.insert(words.end(), ann(s), space_label(s));
+  for (int i = orbital_subspaces->num_spaces() - 1; i >= 0; --i) {
+    s.insert(s.end(), ann(i), {orbital_subspaces->label(i)});
   }
-  words.push_back("}");
-  return join(words, " ");
+  s.push_back("}");
+
+  return join(s, " ");
 }
 
 std::ostream &operator<<(std::ostream &os, const Operator &op) {
-  return os << op.str();
+  os << op.str();
+  return os;
 }
 
 bool do_operators_commute(const Operator &a, const Operator &b) {
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    if (a.ann(s) * b.cre(s) + a.cre(s) * b.ann(s) > 0) {
-      return false;
-    }
+  int noncommuting = 0;
+  for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
+    noncommuting += a.ann(s) * b.cre(s) + a.cre(s) * b.ann(s);
   }
-  return true;
+  return noncommuting == 0;
+}
+
+bool operator_noncommuting_less(const Operator &a, const Operator &b) {
+  // if the operators commute return normal less
+  if (do_operators_commute(a, b)) {
+    return (a < b);
+  }
+  return false;
 }
 
 Operator make_diag_operator(const std::string &label,

@@ -9,7 +9,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the SymbolicTerm and Term classes
+/// Export the Indexclass
 void export_SymbolicTerm(nb::module_ &m) {
   nb::class_<SymbolicTerm>(m, "SymbolicTerm")
       .def(nb::init<>())

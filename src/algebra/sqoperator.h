@@ -21,13 +21,18 @@ public:
 
   /// @brief Compare two operators. This comparison is used to sort operators
   /// and places creation operators (with respect to the true vacuum) before
-  /// annihilation operators. Annihilation operators are sorted in the opposite
-  /// order of creation operators.
+  /// annihilation operators.
   /// @param other the operator to compare to
   std::strong_ordering operator<=>(const SQOperator &other) const {
-    if (type_ != other.type_) {
-      return type_ <=> other.type_;
+    // Here we compare the operators in the following order:
+    // 1. creation operators go to the left of annihilation operators
+    if (is_creation() != other.is_creation()) {
+      return is_creation() ? std::strong_ordering::less
+                           : std::strong_ordering::greater;
     }
+    // 2. if both operators are creation or annihilation operators, then we
+    // compare the space and the index. The space is compared in the reverse
+    // order for annihilation operators.
     return is_creation() ? index_ <=> other.index_ : other.index_ <=> index_;
   }
   bool operator==(const SQOperator &) const = default;
@@ -90,8 +95,6 @@ public:
   scalar_t commutator_factor(const SQOperator &other) const;
 
 private:
-  // Creation operators come before annihilation operators in SQOperatorType, so
-  // the comparison of two types can be used to sort the operators
   SQOperatorType type_;
   Index index_;
 };
@@ -110,7 +113,7 @@ inline int canonicalize_sqops(Product<SQOperator> &sqops) {
   return sort_and_get_sign(sqops.vec(), &SQOperator::space);
 }
 
-// Hash specialization for SQOperator
+// Hash specialization for SQOperator (pair<SQOperatorType, Index>)
 template <> struct ankerl::unordered_dense::hash<SQOperator> {
   using is_avalanching = void;
   uint64_t operator()(SQOperator const &op) const noexcept {

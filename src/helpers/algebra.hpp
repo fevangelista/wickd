@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -29,34 +30,36 @@ public:
   /// @brief Return the terms as a map
   vecspace_t &terms() { return terms_; }
 
-  /// @brief Return the terms as a sorted vector. The order of the map depends
-  /// on how the terms were added
+  /// @brief Return the terms as a sorted vector
   std::vector<std::pair<T, F>> sorted_terms() const {
     std::vector<std::pair<T, F>> result(terms_.begin(), terms_.end());
     std::ranges::sort(result, {}, &std::pair<T, F>::first);
     return result;
   }
 
-  /// @brief Add a term. Terms with a zero coefficient are not stored
+  /// @brief Add a term
   /// @param e an element of the vector space
   /// @param c an element of the field
   void add(const T &e, const F &c = F(1)) {
+    // don't add a zero term
     if (c == 0) {
       return;
     }
     const auto [term, is_new] = terms_.try_emplace(e, c);
     if (not is_new) {
+      // found key: just add the factor to the existing term
       term->second += c;
+      // if after addition the result is zero, eliminate from map
       if (term->second == 0) {
         terms_.erase(term);
       }
     }
   }
 
-  /// @brief Test if an element is in the space
+  /// test if element is in the space
   bool contains(const T &e) const { return terms_.contains(e); }
 
-  /// @brief Compare two elements of the algebra
+  /// @brief Is this term equal to another term?
   bool operator==(const Algebra &) const = default;
 
   /// @brief Dot product of two terms
@@ -141,24 +144,35 @@ public:
 
   /// @brief Scalar division assignment operator
   Algebra &operator/=(F factor) {
+    if (factor == 0) {
+      throw std::runtime_error("division by zero");
+    }
     for (auto &[e, c] : terms()) {
       c /= factor;
     }
     return *this;
   }
 
+  /// @brief Addition operator
+  /// @param rhs the term to add
   friend Derived operator+(Derived lhs, const Derived &rhs) {
     lhs += rhs;
     return lhs;
   }
+
+  /// @brief Subtraction operator
   friend Derived operator-(Derived lhs, const Derived &rhs) {
     lhs -= rhs;
     return lhs;
   }
+
+  /// @brief Multiplication operator
   friend Derived operator*(Derived lhs, const Derived &rhs) {
     lhs *= rhs;
     return lhs;
   }
+
+  /// @brief Scalar multiplication operator
   friend Derived operator*(Derived lhs, const F &rhs) {
     lhs *= rhs;
     return lhs;

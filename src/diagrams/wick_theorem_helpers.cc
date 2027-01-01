@@ -3,58 +3,60 @@
 #include <iostream>
 #include <map>
 
-#include <fmt/core.h>
+#include <fmt/core.h> // for fmt::format
 
-#include "wick_theorem_print.h"
+#include "wick_theorem_helpers.h"
+
+using namespace std;
 
 void print_contraction_graph(const OperatorProduct &ops,
                              const CompositeContraction &contractions,
                              const std::vector<int> &ops_perm,
                              const std::vector<int> &contr_perm) {
+
+  std::vector<GraphMatrix> op_graph_matrix_vec;
+  for (int o : ops_perm) {
+    op_graph_matrix_vec.push_back(ops[o].graph_matrix());
+  }
+
   for (int c : contr_perm) {
     std::vector<GraphMatrix> permuted_contr;
     for (int o : ops_perm) {
       permuted_contr.push_back(contractions[c][o]);
     }
-    std::cout << "\n" << to_string(permuted_contr) << std::endl;
+    cout << "\n" << to_string(permuted_contr) << endl;
   }
-  std::cout << std::endl;
-
-  std::vector<GraphMatrix> permuted_ops;
+  cout << endl;
+  cout << to_string(op_graph_matrix_vec) << endl;
   for (int o : ops_perm) {
-    permuted_ops.push_back(ops[o].graph_matrix());
+    cout << setw(2) << ops[o].label() << "    ";
   }
-  std::cout << to_string(permuted_ops) << std::endl;
-  for (int o : ops_perm) {
-    std::cout << std::setw(2) << ops[o].label() << "    ";
-  }
-  std::cout << std::endl;
+  cout << endl;
 }
 
-void print_leg(int v, int s, bool creation, int i, std::size_t position) {
-  std::cout << fmt::format(
-                   "key[graph_matrix = {}, space = {}, creation = {:d}, num = "
-                   "{}] -> {}",
-                   v, s, creation, i, position)
-            << std::endl;
+void print_key(int v, int s, bool creation, int i, int n) {
+  cout << "key[graph_matrix = " << v << ", space = " << s
+       << ", creation = " << creation << ", num = " << i << "] -> " << n
+       << endl;
 }
 
 void print_contraction(const std::vector<Tensor> &tensors,
                        const std::vector<std::vector<bool>> &bit_map_vec,
                        const std::vector<SQOperator> &sqops,
                        const std::vector<int> &sign_order) {
+  std::string pre("          ");
   // 1. Draw the contraction legs
   for (const auto &bit_map : bit_map_vec) {
-    const int first = static_cast<int>(
-        std::distance(bit_map.begin(), std::ranges::find(bit_map, true)));
-    const int last = static_cast<int>(std::distance(
-        std::find(bit_map.rbegin(), bit_map.rend(), true), bit_map.rend()));
-    std::cout << "          ";
-    for (int k = 0; k < first; ++k) {
-      std::cout << "   ";
+    int first = std::distance(bit_map.begin(),
+                              std::find(bit_map.begin(), bit_map.end(), true));
+    int last = std::distance(std::find(bit_map.rbegin(), bit_map.rend(), true),
+                             bit_map.rend());
+    std::cout << pre;
+    for (int k = 0; k < first; k++) {
+      cout << "   ";
     }
     std::cout << " ┌─";
-    for (int k = first + 1; k < last - 1; ++k) {
+    for (int k = first + 1; k < last - 1; k++) {
       std::cout << (bit_map[k] ? "─┬─" : "───");
     }
     std::cout << "─┐ " << std::endl;
@@ -63,23 +65,23 @@ void print_contraction(const std::vector<Tensor> &tensors,
   // 2. Show the type of operator (+ = creation, - = annihilation)
   std::cout << "  type    ";
   for (const auto &sqop : sqops) {
-    std::cout << (sqop.is_creation() ? " + " : " - ");
+    std::cout << ((sqop.type() == SQOperatorType::Creation) ? " + " : " - ");
   }
-  std::cout << std::endl;
+  std::cout << endl;
 
   // 3. Show the operator index
   std::cout << "  indices ";
   for (const auto &sqop : sqops) {
     std::cout << fmt::format("{:3s}", sqop.index().str());
   }
-  std::cout << std::endl;
+  std::cout << endl;
 
-  // 4. Show the permutation of the operators
+  // 3. Show the permutation of the operators
   std::cout << "  order  ";
   for (int order : sign_order) {
     std::cout << fmt::format("{:3d}", order);
   }
-  std::cout << "\n" << std::endl;
+  std::cout << "\n" << endl;
 
   // 5. Show the indices of the tensors involved
   std::map<Index, int> index_map;
@@ -87,16 +89,22 @@ void print_contraction(const std::vector<Tensor> &tensors,
     index_map[sqop.index()] = k++;
   }
   for (const auto &tensor : tensors) {
-    std::vector<std::string_view> symbols(index_map.size(), "───");
+    std::vector<int> indices(index_map.size(), 0);
     for (const auto &idx : tensor.upper()) {
-      symbols[index_map[idx]] = "─┸─";
+      indices[index_map[idx]] = 1;
     }
     for (const auto &idx : tensor.lower()) {
-      symbols[index_map[idx]] = "─┰─";
+      indices[index_map[idx]] = -1;
     }
     std::cout << "          ";
-    for (const auto symbol : symbols) {
-      std::cout << symbol;
+    for (int i : indices) {
+      if (i == 1) {
+        std::cout << "─┸─";
+      } else if (i == -1) {
+        std::cout << "─┰─";
+      } else {
+        std::cout << "───";
+      }
     }
     std::cout << "── " << tensor.str() << std::endl;
   }

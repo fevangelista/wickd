@@ -26,6 +26,7 @@ int Tensor::symmetry_factor() const {
 std::vector<Index> Tensor::indices() const {
   std::vector<Index> result(upper_);
   result.insert(result.end(), lower_.begin(), lower_.end());
+  // Remove repeated indices
   std::ranges::sort(result);
   const auto repeated = std::ranges::unique(result);
   result.erase(repeated.begin(), repeated.end());
@@ -54,8 +55,7 @@ Tensor Tensor::adjoint() const {
 }
 
 std::string Tensor::str() const {
-  // Emit modifiers only when non-default (default: Antisymmetric, not
-  // conjugate)
+  // Emit modifiers only when non-default (default: Antisymmetric, not conjugate)
   std::string modifier;
   if (symmetry_ != SymmetryType::Antisymmetric or is_complex_conjugate_) {
     // one letter for each value of SymmetryType
@@ -81,12 +81,12 @@ std::string Tensor::latex() const {
   // different form (e.g., T2a) are not modified.
   static const std::regex label_re("([a-zA-Z]+)[_]?(\\d+)?");
   std::string symbol = label_;
-  if (std::smatch match; std::regex_match(label_, match, label_re)) {
-    symbol = match[1].str();
+  if (std::smatch sm; std::regex_match(label_, sm, label_re)) {
+    symbol = sm[1].str();
     if (contains(greek, symbol)) {
       symbol.insert(0, "\\");
-    } else if (match[2].matched) {
-      symbol += fmt::format("_{{{}}}", match[2].str());
+    } else if (sm[2].matched) {
+      symbol += fmt::format("_{{{}}}", sm[2].str());
     }
   }
   const auto upper = join(upper_ | std::views::transform(&Index::latex), " ");
@@ -95,7 +95,8 @@ std::string Tensor::latex() const {
 }
 
 std::ostream &operator<<(std::ostream &os, const Tensor &tensor) {
-  return os << tensor.str();
+  os << tensor.str();
+  return os;
 }
 
 Tensor make_tensor(const std::string &label,
@@ -115,21 +116,21 @@ Tensor make_tensor(const std::string &label,
 Tensor make_tensor_from_str(const std::string &s, SymmetryType symmetry) {
   static const std::regex tensor_re(
       R"((\w+)\^\{([\w\s,]*)\}_\{([\w\s,]*)\}(?:\[([ASN*,]+)\])?)");
-  std::smatch match;
-  if (not std::regex_match(s, match, tensor_re)) {
+  std::smatch sm;
+  if (not std::regex_match(s, sm, tensor_re)) {
     throw std::runtime_error("\nCould not convert the string " + s +
                              " to a Tensor object");
   }
-  const auto upper = make_indices_from_str(match[2]);
-  const auto lower = make_indices_from_str(match[3]);
-  // If modifiers are present, override the symmetry and/or the conjugate flag
-  const std::string modifiers = match[4];
-  if (modifiers.contains('S')) {
+  const auto upper = make_indices_from_str(sm[2]);
+  const auto lower = make_indices_from_str(sm[3]);
+  // If modifiers are present, override symmetry and/or conjugate flag
+  const std::string mods = sm[4];
+  if (mods.contains('S')) {
     symmetry = SymmetryType::Symmetric;
-  } else if (modifiers.contains('N')) {
+  } else if (mods.contains('N')) {
     symmetry = SymmetryType::Nonsymmetric;
-  } else if (modifiers.contains('A')) {
+  } else if (mods.contains('A')) {
     symmetry = SymmetryType::Antisymmetric;
   }
-  return Tensor(match[1], lower, upper, symmetry, modifiers.contains('*'));
+  return Tensor(sm[1], lower, upper, symmetry, mods.contains('*'));
 }

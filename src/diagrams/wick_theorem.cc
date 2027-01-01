@@ -1,10 +1,11 @@
 #include <iostream>
 
 #include "helpers/timer.hpp"
+
 #include "wick_theorem.h"
 
 Expression WickTheorem::contract(scalar_t factor, const OperatorProduct &ops,
-                                 int minrank, int maxrank) {
+                                 const int minrank, const int maxrank) {
   contractions_.clear();
   elementary_contractions_.clear();
 
@@ -34,8 +35,8 @@ Expression WickTheorem::contract(scalar_t factor, const OperatorProduct &ops,
 }
 
 Expression WickTheorem::contract(scalar_t factor,
-                                 const OperatorExpression &expr, int minrank,
-                                 int maxrank) {
+                                 const OperatorExpression &expr,
+                                 const int minrank, const int maxrank) {
   Expression result;
   for (const auto &[ops, f] : expr.terms()) {
     result += contract(factor * f, ops, minrank, maxrank);

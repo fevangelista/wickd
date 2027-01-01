@@ -47,11 +47,14 @@ public:
   /// Return the number of fermionic creation + annihilation operators
   int num_fermionic_ops() const;
 
-  /// Comparison operators used for sorting. The labels are compared first
+  /// Comparison operator used for sorting
   auto operator<=>(const Operator &) const = default;
 
   /// Return a string representation of the operator
   std::string str() const;
+
+  /// Write a string representation of the operator to a stream
+  friend std::ostream &operator<<(std::ostream &os, const Operator &op);
 
 private:
   /// The label of the operator
@@ -61,11 +64,10 @@ private:
   GraphMatrix graph_matrix_;
 };
 
-/// Write a string representation of the operator to a stream
-std::ostream &operator<<(std::ostream &os, const Operator &op);
-
 /// Check if two operators commute
 bool do_operators_commute(const Operator &a, const Operator &b);
+
+bool operator_noncommuting_less(const Operator &a, const Operator &b);
 
 // Helper functions
 

@@ -8,7 +8,7 @@
 #include "boost/lexical_cast.hpp"
 #endif
 
-#include <fmt/core.h>
+#include <fmt/core.h> // for fmt::format
 
 #include "rational.h"
 
@@ -135,7 +135,7 @@ std::string rational::str(bool sign) const {
   if (denominator_ != 1) {
     return plus + to_string(numerator_) + "/" + to_string(denominator_);
   }
-  // 1 and -1 are represented only by a sign
+  // rational(1,1).str() returns "" and rational(-1,1).str() returns "-"
   if (numerator_ == 1) {
     return plus;
   }
@@ -159,7 +159,6 @@ std::string rational::latex(bool first) const {
     return fmt::format("{}\\frac{{{}}}{{{}}}", numerator_ < 0 ? '-' : '+',
                        to_string(magnitude), to_string(denominator_));
   }
-  // 1 and -1 are represented only by a sign
   if (numerator_ == 1) {
     return "+";
   }
@@ -191,7 +190,8 @@ rational operator/(rational lhs, const rational &rhs) {
 }
 
 std::ostream &operator<<(std::ostream &os, const rational &rhs) {
-  return os << rhs.str();
+  os << rhs.str(false);
+  return os;
 }
 
 void rational::reduce() {
@@ -219,7 +219,6 @@ rational make_rational_from_str(const std::string &s) {
     throw std::runtime_error("\nCould not convert the string " + s +
                              " to a rational object");
   }
-  // a missing number is equal to one
   auto to_integer = [](const std::ssub_match &digits) {
     return digits.matched ? digits_to_integer(digits) : rational_t(1);
   };
@@ -227,10 +226,9 @@ rational make_rational_from_str(const std::string &s) {
   return match[1] == "-" ? -result : result;
 }
 
-bool use_boost_1024_int() {
+/// return true if boost rational is used
 #if USE_BOOST_1024_INT
-  return true;
+bool use_boost_1024_int() { return true; }
 #else
-  return false;
+bool use_boost_1024_int() { return false; }
 #endif
-}

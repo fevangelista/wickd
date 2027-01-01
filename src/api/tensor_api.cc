@@ -9,7 +9,7 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the Tensor class
+/// Export the Indexclass
 void export_Tensor(nb::module_ &m) {
   using enum SymmetryType;
   nb::enum_<SymmetryType>(m, "sym")

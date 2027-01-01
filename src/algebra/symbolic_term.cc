@@ -19,11 +19,11 @@ bool SymbolicTerm::is_creation_then_annihilation() const {
 
 SymbolicTerm SymbolicTerm::adjoint() const {
   SymbolicTerm result;
-  result.normal_ordered_ = normal_ordered_;
-  result.operators_ = operators_.adjoint();
+  result.set_normal_ordered(normal_ordered_);
   for (const auto &tensor : tensors_) {
     result.add(tensor.adjoint());
   }
+  result.add(operators_.adjoint().vec());
   return result;
 }
 
@@ -54,102 +54,96 @@ void SymbolicTerm::reindex(const index_map_t &idx_map) {
 void SymbolicTerm::sort_tensors() { std::ranges::sort(tensors_); }
 
 int SymbolicTerm::canonicalize() {
-  sort_tensors_by_connectivity();
+  int sign = 1;
+
+  // 1. Sort the tensors according to a score function
+  sort_tensors_by_score();
+
+  // 2. Relabel indices of tensors and operators
   relabel_indices();
 
-  int sign = 1;
+  // 3. Sort tensor indices according to canonical form
   for (auto &tensor : tensors_) {
     sign *= tensor.canonicalize();
   }
-  // do not sort the operators if this changes the value of the product
-  if (normal_ordered_ or can_reorder_operators()) {
+
+  // 4. Sort operators according to canonical form, unless this changes the
+  // value of the product
+  if (normal_ordered_ or can_reorder()) {
     sign *= canonicalize_sqops(operators_);
   }
+
   return sign;
 }
 
-void SymbolicTerm::sort_tensors_by_connectivity() {
-  // The properties used to sort the tensors, from the most to the least
-  // important. The last one depends on the names of the indices, so it is used
-  // only if all the others are equal
+void SymbolicTerm::sort_tensors_by_score() {
   struct Score {
+    // a) label
     std::string label;
+    // b) rank
     int rank;
-    std::vector<int> num_lower;
-    std::vector<int> num_upper;
-    connectivity_t lower_connectivity;
-    connectivity_t upper_connectivity;
+    // c) number of indices per space
+    std::vector<int> num_low;
+    std::vector<int> num_upp;
+    // d) connectivity of lower indices
+    connectivity_t lower_conn;
+    // d) connectivity of upper indices
+    connectivity_t upper_conn;
     Tensor tensor;
     auto operator<=>(const Score &) const = default;
   };
 
   std::vector<Score> scores;
   for (const auto &tensor : tensors_) {
+    // e) store the score
     scores.push_back({.label = tensor.label(),
                       .rank = tensor.rank(),
-                      .num_lower = num_indices_per_space(tensor.lower()),
-                      .num_upper = num_indices_per_space(tensor.upper()),
-                      .lower_connectivity = tensor_connectivity(tensor, false),
-                      .upper_connectivity = tensor_connectivity(tensor, true),
+                      .num_low = num_indices_per_space(tensor.lower()),
+                      .num_upp = num_indices_per_space(tensor.upper()),
+                      .lower_conn = tensor_connectivity(tensor, false),
+                      .upper_conn = tensor_connectivity(tensor, true),
                       .tensor = tensor});
   }
-  std::ranges::sort(scores);
 
+  // sort and rearrange tensors
+  std::ranges::sort(scores);
   tensors_.clear();
   for (auto &score : scores) {
     tensors_.push_back(std::move(score.tensor));
   }
 }
 
-SymbolicTerm::connectivity_t
-SymbolicTerm::tensor_connectivity(const Tensor &t, bool upper) const {
-  connectivity_t result;
-  auto indices = upper ? t.upper() : t.lower();
-  std::ranges::sort(indices);
-  for (const auto &tensor : tensors_) {
-    if (t == tensor) {
-      continue;
-    }
-    auto other_indices = upper ? tensor.lower() : tensor.upper();
-    std::ranges::sort(other_indices);
-
-    std::vector<Index> common_indices;
-    std::ranges::set_intersection(indices, other_indices,
-                                  std::back_inserter(common_indices));
-    result.emplace_back(tensor.label(), num_indices_per_space(common_indices));
-  }
-  std::ranges::sort(result);
-  return result;
-}
-
 void SymbolicTerm::relabel_indices() {
-  // The number of indices assigned in each space. The indices shared with an
-  // operator are numbered from zero, and the others start after them
+  // vector to keep track of how many indices in each space
   std::vector<int> sqop_index_count(orbital_subspaces->num_spaces(), 0);
+  // vector to keep track of how many indices in each space
   std::vector<int> tens_index_count(orbital_subspaces->num_spaces(), 0);
+  index_map_t index_map;
+  std::vector<Index> operator_indices;
 
   // a. Find the indices of the operators. An index that is not on any tensor is
   // not relabeled, so the new indices must be different from it
-  std::vector<Index> operator_indices;
   std::vector<Index> fixed_indices;
   for (const auto &sqop : operators_) {
     orbital_subspaces->check_space(sqop.space());
     tens_index_count[sqop.space()] += 1;
     operator_indices.push_back(sqop.index());
-    if (std::ranges::none_of(tensors_, [&sqop](const Tensor &tensor) {
+    const bool is_on_tensor =
+        std::ranges::any_of(tensors_, [&sqop](const Tensor &tensor) {
           return contains(tensor.lower(), sqop.index()) or
                  contains(tensor.upper(), sqop.index());
-        })) {
+        });
+    if (not is_on_tensor) {
       fixed_indices.push_back(sqop.index());
     }
   }
 
   // b. Assign indices to tensors and operators
-  index_map_t index_map;
   auto relabel = [&](const Index &index) {
     if (index_map.contains(index)) {
       return;
     }
+    // is this index shared with an operator?
     auto &index_count =
         contains(operator_indices, index) ? sqop_index_count : tens_index_count;
     const int s = index.space();
@@ -163,12 +157,11 @@ void SymbolicTerm::relabel_indices() {
     std::ranges::for_each(tensor.lower(), relabel);
     std::ranges::for_each(tensor.upper(), relabel);
   }
+  // reindex the tensor
   reindex(index_map);
 }
 
-bool SymbolicTerm::can_reorder_operators() const {
-  // This is not possible if an annihilation operator precedes a creation
-  // operator that acts on the same space
+bool SymbolicTerm::can_reorder() const {
   std::vector<bool> has_annihilation(orbital_subspaces->num_spaces(), false);
   for (const auto &op : operators_) {
     if (not op.is_creation()) {
@@ -186,12 +179,16 @@ std::string SymbolicTerm::str() const {
     str_vec.push_back(tensor.str());
   }
   if (nops()) {
-    const auto product =
-        join(operators_ | std::views::transform(&SQOperator::str), " ");
-    str_vec.push_back(normal_ordered_ ? fmt::format("{{ {} }}", product)
-                                      : product);
+    if (normal_ordered())
+      str_vec.push_back("{");
+    for (const auto &op : operators_) {
+      str_vec.push_back(op.str());
+    }
+    if (normal_ordered())
+      str_vec.push_back("}");
   }
-  return join(str_vec, " ");
+
+  return (join(str_vec, " "));
 }
 
 std::string SymbolicTerm::latex() const {
@@ -200,33 +197,64 @@ std::string SymbolicTerm::latex() const {
     str_vec.push_back(tensor.latex());
   }
   if (nops()) {
-    std::string product;
+    if (normal_ordered())
+      str_vec.push_back("\\{");
     // operators with different symbols cannot be combined
     const auto symbol = operators_[0].op_symbol();
-    if (is_creation_then_annihilation() and
+    const bool has_one_symbol =
         std::ranges::all_of(operators_, [symbol](const SQOperator &op) {
           return op.op_symbol() == symbol;
-        })) {
-      std::vector<std::string> creation;
-      std::vector<std::string> annihilation;
+        });
+    if (is_creation_then_annihilation() and has_one_symbol) {
+      std::vector<std::string> str_vec_cre;
+      std::vector<std::string> str_vec_ann;
       for (const auto &op : operators_) {
-        (op.is_creation() ? creation : annihilation)
-            .push_back(op.index().latex());
+        if (op.is_creation()) {
+          str_vec_cre.push_back(op.index().latex());
+        } else {
+          str_vec_ann.push_back(op.index().latex());
+        }
       }
       // reverse the order of the annihilation operators
-      product =
-          fmt::format("\\hat{{{}}}^{{{}}}_{{{}}}", symbol, join(creation, " "),
-                      join(annihilation | std::views::reverse, " "));
+      std::ranges::reverse(str_vec_ann);
+      str_vec.push_back(fmt::format("\\hat{{{}}}^{{{}}}_{{{}}}", symbol,
+                                    join(str_vec_cre, " "),
+                                    join(str_vec_ann, " ")));
     } else {
-      product =
-          join(operators_ | std::views::transform(&SQOperator::latex), " ");
+      for (const auto &op : operators_) {
+        str_vec.push_back(op.latex());
+      }
     }
-    str_vec.push_back(normal_ordered_ ? fmt::format("\\{{ {} \\}}", product)
-                                      : product);
+    if (normal_ordered())
+      str_vec.push_back("\\}");
   }
-  return join(str_vec, " ");
+  return (join(str_vec, " "));
 }
 
 std::ostream &operator<<(std::ostream &os, const SymbolicTerm &term) {
-  return os << term.str();
+  os << term.str();
+  return os;
+}
+
+SymbolicTerm::connectivity_t
+SymbolicTerm::tensor_connectivity(const Tensor &t, bool upper) const {
+  connectivity_t result;
+  auto indices = upper ? t.upper() : t.lower();
+  std::ranges::sort(indices);
+  for (const auto &tensor : tensors_) {
+    if (not(t == tensor)) {
+
+      std::vector<Index> indices2 = upper ? tensor.lower() : tensor.upper();
+      std::ranges::sort(indices2);
+
+      std::vector<Index> common_lower_indices;
+      std::ranges::set_intersection(indices, indices2,
+                                    std::back_inserter(common_lower_indices));
+
+      result.emplace_back(tensor.label(),
+                          num_indices_per_space(common_lower_indices));
+    }
+  }
+  std::ranges::sort(result);
+  return result;
 }

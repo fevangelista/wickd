@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-/// Join a range of strings
+// Returns a comma separated list of the indices
 template <std::ranges::input_range Range>
 std::string join(Range &&strings, std::string_view sep = ",") {
   std::string result;
@@ -23,15 +23,15 @@ std::string join(Range &&strings, std::string_view sep = ",") {
   return result;
 }
 
-/// Split a string at the commas and remove the spaces around each element
+/// Split indices
 std::vector<std::string> split_indices(const std::string &s);
 
 /// Parse a product of operators written as, e.g., "v+ v+ o o". Returns the
 /// label of the space of each operator, and true if it is a creation operator
-std::vector<std::pair<char, bool>> parse_operators(std::string_view s);
+std::vector<std::pair<char, bool>> parse_operators(const std::string &s);
 
-/// Return true if a container contains a value. This is std::ranges::contains,
-/// which is not available in the standard library of Xcode 16.0
+/// Return true if a container contains a value (std::ranges::contains is not
+/// available in Xcode 16.0)
 template <std::ranges::input_range Range, class T>
 bool contains(const Range &range, const T &value) {
   return std::ranges::find(range, value) != std::ranges::end(range);

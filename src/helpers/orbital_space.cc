@@ -17,7 +17,6 @@ namespace {
 
 using namespace std::string_view_literals;
 
-// The names of the enumerators
 constexpr std::array field_type_names{
     std::pair{FieldType::Fermion, "fermion"sv},
     std::pair{FieldType::Boson, "boson"sv}};
@@ -27,7 +26,6 @@ constexpr std::array space_type_names{
     std::pair{SpaceType::Unoccupied, "unoccupied"sv},
     std::pair{SpaceType::General, "general"sv}};
 
-/// Return the name of an enumerator
 std::string_view to_name(const auto &names, auto value) {
   return std::ranges::find(names, value, [](const auto &p) { return p.first; })
       ->second;
@@ -62,7 +60,6 @@ void OrbitalSpaceInfo::add_space(char label, FieldType field_type,
                                  SpaceType space_type,
                                  const std::vector<std::string> &indices,
                                  const std::vector<char> &elementary_spaces) {
-  // check all the arguments before modifying this object
   if (spaces_.size() >= max_orbital_spaces) {
     throw std::runtime_error(
         fmt::format("add_space: Wick&d supports at most {} orbital spaces.",
@@ -78,6 +75,8 @@ void OrbitalSpaceInfo::add_space(char label, FieldType field_type,
     throw std::runtime_error("add_space: A bosonic space cannot be occupied. "
                              "Use an unoccupied or a general space.");
   }
+
+  // check all the arguments before modifying any member of this object
   for (auto it = indices.begin(); it != indices.end(); ++it) {
     const bool is_repeated =
         contains(std::ranges::subrange(indices.begin(), it), *it);
