@@ -1,11 +1,9 @@
 #include <algorithm>
 #include <atomic>
-#include <exception>
+#include <future>
 #include <iomanip>
 #include <iostream>
 #include <map>
-#include <new>
-#include <system_error>
 #include <thread>
 
 #include "helpers/unordered_dense.h"
@@ -129,68 +127,54 @@ Expression WickTheorem::process_contractions_threads(scalar_t factor,
   const int ops_rank = ops.num_ops();
   const std::size_t ncontractions = contractions_.size();
 
-  // Every contraction writes only to its own slot, so that the results can be
-  // combined in the same order no matter which thread produced them
-  std::vector<Expression> results(ncontractions);
-  std::vector<std::exception_ptr> errors(ncontractions);
-
   // Use at most one thread per core. Messages are written to std::cout while a
   // contraction is processed, so use only the calling thread when printing
-  std::size_t nworkers = 1;
-  if (print_ == PrintLevel::None) {
-    nworkers = std::min<std::size_t>(
-        ncontractions, std::max(1u, std::thread::hardware_concurrency()));
-  }
-  nworkers = std::max<std::size_t>(nworkers, 1);
+  const std::size_t max_workers =
+      print_ == PrintLevel::None
+          ? std::max(1u, std::thread::hardware_concurrency())
+          : 1;
+  const std::size_t nworkers = std::min(ncontractions, max_workers);
 
-  // Timers are accumulated separately by each worker. The workers must not
-  // touch timers_, because std::map::operator[] inserts missing keys
-  std::vector<std::map<std::string, double>> worker_timers(nworkers);
+  // Every contraction writes only to its own slot, so that the results can be
+  // combined in the same order no matter which worker produced them
+  std::vector<Expression> results(ncontractions);
 
-  // Each worker takes the next available contraction until none are left
+  // Each worker takes the next available contraction until none are left and
+  // returns its own timers. The workers must not touch timers_, because
+  // std::map::operator[] inserts missing keys
   std::atomic<std::size_t> next_contraction{0};
-  auto work = [&](std::size_t worker) noexcept {
+  auto work = [&] {
+    std::map<std::string, double> timers;
     for (std::size_t i = next_contraction++; i < ncontractions;
          i = next_contraction++) {
-      try {
-        results[i] =
-            process_single_contraction(ops, contractions_[i], minrank, maxrank,
-                                       factor, ops_rank, worker_timers[worker]);
-      } catch (...) {
-        errors[i] = std::current_exception();
-      }
+      results[i] = process_single_contraction(
+          ops, contractions_[i], minrank, maxrank, factor, ops_rank, timers);
     }
+    return timers;
   };
 
-  // The calling thread is one of the workers. If the system cannot provide
-  // more threads, the workers that did start process all the contractions
-  std::vector<std::thread> threads;
-  threads.reserve(nworkers - 1);
-  try {
-    for (std::size_t worker = 1; worker < nworkers; ++worker) {
-      threads.emplace_back(work, worker);
-    }
-  } catch (const std::system_error &) {
-  } catch (const std::bad_alloc &) {
-  }
-  work(0);
-  for (auto &thread : threads) {
-    thread.join();
+  // Launch one future per worker. The first one is deferred, so it runs on the
+  // calling thread. The others run on their own threads, but are deferred too
+  // if the system cannot create more threads
+  std::vector<std::future<std::map<std::string, double>>> futures;
+  for (std::size_t worker = 0; worker < nworkers; ++worker) {
+    const auto policy = worker == 0
+                            ? std::launch::deferred
+                            : std::launch::async | std::launch::deferred;
+    futures.push_back(std::async(policy, work));
   }
 
-  for (const auto &timers : worker_timers) {
-    for (const auto &[label, time] : timers) {
+  // Wait for all the workers and add up their timers
+  for (auto &future : futures) {
+    for (const auto &[label, time] : future.get()) {
       timers_[label] += time;
     }
   }
 
   // Combine the results into a single Expression
   Expression result;
-  for (std::size_t i = 0; i < ncontractions; ++i) {
-    if (errors[i]) {
-      std::rethrow_exception(errors[i]);
-    }
-    result += results[i];
+  for (const auto &contraction_result : results) {
+    result += contraction_result;
   }
 
   // Check if any contractions were processed
