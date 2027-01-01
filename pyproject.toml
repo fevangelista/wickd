@@ -55,8 +55,9 @@ test-requires = "pytest"
 # Build also the PyPy wheels, which are not built by default
 enable = ["pypy", "pypy-eol"]
 
-# The orbital spaces are global variables, so wickd needs the GIL
-skip = "cp3??t-*"
+# The orbital spaces are global variables, so wickd needs the GIL. On macOS,
+# nanobind 3.1 cannot link extensions for PyPy 3.12
+skip = "cp3??t-* pp312-*"
 
 # The wheels work with this and all the newer versions of macOS. For this
 # reason, the code cannot use the parts of the C++23 standard library that are
