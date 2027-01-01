@@ -44,7 +44,8 @@ def gen_op(label, rank, cre_spaces, ann_spaces, diagonal=True):
                 is_re_sorted = all(m[re[i]] >= m[re[i + 1]] for i in range(len(re) - 1))
                 if is_re_sorted:
                     if not diagonal:
-                        if le != re:
+                        # re is sorted in the opposite order of le
+                        if le != re[::-1]:
                             terms.append(
                                 " ".join([s + "+" for s in le]) + " " + " ".join(re)
                             )
