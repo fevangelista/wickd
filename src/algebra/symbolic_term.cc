@@ -453,22 +453,6 @@ std::string SymbolicTerm::latex() const {
   return (join(str_vec, " "));
 }
 
-std::string SymbolicTerm::compile(const std::string &format) const {
-  if (format == "ambit") {
-    std::vector<std::string> str_vec;
-    for (const Tensor &tensor : tensors_) {
-      str_vec.push_back(tensor.compile(format));
-    }
-    if (nops()) {
-      throw std::runtime_error("SymbolicTerm::compile() - a term with second "
-                               "quantized operators cannot be converted to "
-                               "ambit");
-    }
-    return (join(str_vec, " * "));
-  }
-  return "";
-}
-
 std::ostream &operator<<(std::ostream &os, const SymbolicTerm &term) {
   os << term.str();
   return os;

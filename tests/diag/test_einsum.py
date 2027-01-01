@@ -93,10 +93,11 @@ def test_energy():
 def test_einsum_factor():
     """The factors are not rounded"""
     initialize()
-    expr = w.expression("1/36 f^{o0}_{v0} t^{v0}_{o0}")
-    (eq,) = expr.to_manybody_equation("E")["|"]
-    for code in [eq.compile("einsum"), eq.compile("ambit"), w.compile_einsum(eq)]:
-        assert "0.027777777777777776" in code
+    for n in [36, 3628800]:
+        expr = w.expression(f"1/{n} f^{{o0}}_{{v0}} t^{{v0}}_{{o0}}")
+        (eq,) = expr.to_manybody_equation("E")["|"]
+        for code in [eq.compile("einsum"), w.compile_einsum(eq)]:
+            assert repr(1 / n) in code
 
 
 def test_compile_einsum():
@@ -148,6 +149,8 @@ def test_compile_errors():
     initialize()
     ((term, _),) = w.expression("t^{o0}_{v0} a+(v0) a-(o0)")
     with pytest.raises(RuntimeError, match="second quantized"):
-        term.compile("ambit")
-    with pytest.raises(RuntimeError, match="second quantized"):
         w.Equation(w.SymbolicTerm(), term, w.rational(1)).compile("einsum")
+    # einsum is the only format
+    (eq,) = w.expression("t^{o0}_{v0} a+(v0) a-(o0)").to_manybody_equation("r")["o|v"]
+    with pytest.raises(RuntimeError, match="not valid"):
+        eq.compile("ambit")

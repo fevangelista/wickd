@@ -21,8 +21,7 @@ void export_Index(nb::module_ &m) {
           "__eq__", [](const Index &l, const Index &r) { return l == r; },
           nb::is_operator())
       .def("__hash__", [](const Index &i) { return hash_utils::hash_first(i); })
-      .def("latex", &Index::latex)
-      .def("compile", &Index::compile);
+      .def("latex", &Index::latex);
 
   m.def("index", &make_index_from_str, "index"_a);
   m.def("indices", &make_indices_from_str, "indices"_a);

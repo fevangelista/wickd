@@ -29,7 +29,6 @@ void export_Tensor(nb::module_ &m) {
       .def("symmetry", &Tensor::symmetry)
       .def("is_complex_conjugate", &Tensor::is_complex_conjugate)
       .def("latex", &Tensor::latex)
-      .def("compile", &Tensor::compile)
       .def("__lt__", [](const Tensor &l, const Tensor &r) { return l < r; })
       .def("rank", &Tensor::rank)
       .def("indices", &Tensor::indices)

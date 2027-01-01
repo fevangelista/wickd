@@ -204,10 +204,6 @@ std::string rational::latex(bool first) const {
   return s;
 }
 
-std::string rational::compile(const std::string &format) const {
-  return to_decimal(6);
-}
-
 rational operator+(rational lhs, const rational &rhs) {
   lhs += rhs;
   return lhs;

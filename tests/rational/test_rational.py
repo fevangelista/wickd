@@ -106,7 +106,3 @@ def test_rational_output():
     assert w.rational(-2).latex(False) == "-2"
     assert w.rational(3, 2).latex(False) == "+\\frac{3}{2}"
     assert w.rational(2).str() == "2"
-    # numbers that need more than six decimals are written with all the digits
-    assert w.rational(1, 4).compile("ambit") == "0.250000"
-    for n in [3, 36, 128, 3628800]:
-        assert float(w.rational(1, n).compile("ambit")) == 1 / n
