@@ -15,7 +15,9 @@ using rational_t = boost::multiprecision::int1024_t;
 using rational_t = long long int;
 #endif
 
-/// A class for rational numbers
+/// A class for rational numbers. The operations throw an exception if the
+/// denominator is zero or, without Boost, if the result does not fit in a long
+/// long int
 class rational {
 
 public:
@@ -33,6 +35,9 @@ public:
   rational_t denominator() const;
   /// return this converted to a double
   double to_double() const;
+  /// return this as a decimal number with the given number of decimals, or with
+  /// all the digits of a double if these decimals are not enough
+  std::string to_decimal(int decimals) const;
   /// return a (nice) string representation, and optionally show the sign
   std::string str(bool sign = false) const;
   /// return a string representation
@@ -56,7 +61,7 @@ private:
   rational_t numerator_;
   /// the denominator
   rational_t denominator_;
-  /// reduce the rational number
+  /// bring to canonical form (reduced and with a positive denominator)
   void reduce();
 };
 
