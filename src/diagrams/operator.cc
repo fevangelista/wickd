@@ -1,35 +1,15 @@
+#include "operator.h"
 #include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
 
-#include "operator.h"
-
-using namespace std;
-
-Operator::Operator(const std::string &label, const std::vector<int> &cre,
-                   const std::vector<int> &ann)
-    : label_(label), graph_matrix_(cre, ann) {}
-
-Operator::Operator(const std::string &label, const GraphMatrix &graph_matrix)
-    : label_(label), graph_matrix_(graph_matrix) {}
-
-const std::string &Operator::label() const { return label_; }
-
-GraphMatrix Operator::graph_matrix() const { return graph_matrix_; }
-
 scalar_t Operator::factor() const {
   scalar_t result = 1;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    result /= static_cast<scalar_t>(factorial(cre(s)));
-  }
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    result /= static_cast<scalar_t>(factorial(ann(s)));
+    result /= scalar_t(factorial(cre(s)));
+    result /= scalar_t(factorial(ann(s)));
   }
   return result;
-}
-
-Operator Operator::adjoint() const {
-  return Operator(label(), graph_matrix().adjoint());
 }
 
 int Operator::cre(int space) const {
@@ -42,103 +22,62 @@ int Operator::ann(int space) const {
   return graph_matrix_.ann(space);
 }
 
-int Operator::num_ops() const { return graph_matrix_.num_ops(); }
-
 int Operator::num_fermionic_ops() const {
-  int r = 0;
+  int result = 0;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    if (orbital_subspaces->field_type(s) == FieldType::Fermion) {
-      r += graph_matrix_.num_ops(s);
+    if (orbital_subspaces->is_fermionic(s)) {
+      result += graph_matrix_.num_ops(s);
     }
   }
-  return r;
-}
-
-bool Operator::operator<(Operator const &other) const {
-  // Compare the labels
-  if (label_ < other.label_)
-    return true;
-  if (label_ > other.label_)
-    return false;
-  // Compare the graph matrices
-  return graph_matrix_ < other.graph_matrix_;
-}
-
-bool Operator::operator==(Operator const &other) const {
-  return ((label_ == other.label_) and (graph_matrix_ == other.graph_matrix_));
-}
-
-bool Operator::operator!=(Operator const &other) const {
-  return ((label_ != other.label_) or (graph_matrix_ != other.graph_matrix_));
+  return result;
 }
 
 std::string Operator::str() const {
-  std::vector<std::string> s;
-  if (factor() != scalar_t(1)) {
-    s.push_back(factor().str(false));
-  }
-  s.push_back(label_);
-  s.push_back("{");
-  for (int i = 0; i < orbital_subspaces->num_spaces(); ++i) {
-    for (int j = 0; j < cre(i); j++) {
-      std::string op_s(1, orbital_subspaces->label(i));
-      s.push_back(op_s + "+");
-    }
-  }
+  const int num_spaces = orbital_subspaces->num_spaces();
+  auto space_label = [](int s) {
+    return std::string(1, orbital_subspaces->label(s));
+  };
 
-  for (int i = orbital_subspaces->num_spaces() - 1; i >= 0; --i) {
-    for (int j = 0; j < ann(i); j++)
-      s.push_back(std::string(1, orbital_subspaces->label(i)));
+  std::vector<std::string> words;
+  if (const scalar_t f = factor(); f != 1) {
+    words.push_back(f.str());
   }
-
-  s.push_back("}");
-
-  return join(s, " ");
+  words.push_back(label_);
+  words.push_back("{");
+  for (int s = 0; s < num_spaces; ++s) {
+    words.insert(words.end(), cre(s), space_label(s) + "+");
+  }
+  // the spaces of the annihilation operators are in the opposite order
+  for (int s = num_spaces - 1; s >= 0; --s) {
+    words.insert(words.end(), ann(s), space_label(s));
+  }
+  words.push_back("}");
+  return join(words, " ");
 }
 
 std::ostream &operator<<(std::ostream &os, const Operator &op) {
-  os << op.str();
-  return os;
+  return os << op.str();
 }
 
 bool do_operators_commute(const Operator &a, const Operator &b) {
-  int noncommuting = 0;
-  for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
-    noncommuting += a.ann(s) * b.cre(s) + a.cre(s) * b.ann(s);
+  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
+    if (a.ann(s) * b.cre(s) + a.cre(s) * b.ann(s) > 0) {
+      return false;
+    }
   }
-  return noncommuting == 0;
-}
-
-bool operator_noncommuting_less(const Operator &a, const Operator &b) {
-  // if the operators commute return normal less
-  if (do_operators_commute(a, b)) {
-    return (a < b);
-  }
-  return false;
+  return true;
 }
 
 Operator make_diag_operator(const std::string &label,
                             const std::vector<char> &cre_labels,
                             const std::vector<char> &ann_labels) {
   // count the number of creation and annihilation operators in each space
-  std::vector<int> cre(orbital_subspaces->num_spaces());
-  std::vector<int> ann(orbital_subspaces->num_spaces());
-  for (const auto &l : cre_labels) {
-    int space = orbital_subspaces->label_to_space(l);
-    cre[space] += 1;
-  }
-  for (const auto &l : ann_labels) {
-    int space = orbital_subspaces->label_to_space(l);
-    ann[space] += 1;
-  }
-
-  return Operator(label, cre, ann);
-}
-
-int sum_num_ops(const std::vector<Operator> &ops) {
-  int r = 0;
-  for (const auto &op : ops) {
-    r += op.num_ops();
-  }
-  return r;
+  auto count = [](const std::vector<char> &labels) {
+    std::vector<int> result(orbital_subspaces->num_spaces());
+    for (const char l : labels) {
+      result[orbital_subspaces->label_to_space(l)] += 1;
+    }
+    return result;
+  };
+  return Operator(label, count(cre_labels), count(ann_labels));
 }

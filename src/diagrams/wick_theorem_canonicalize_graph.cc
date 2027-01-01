@@ -1,287 +1,226 @@
 #include <algorithm>
-#include <iomanip>
 #include <iostream>
+#include <numeric>
+#include <optional>
+#include <ranges>
 
-#include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
-#include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
-
-#include "contraction.h"
-#include "operator.h"
-#include "operator_expression.h"
-
-#include "../algebra/expression.h"
-#include "../algebra/sqoperator.h"
-#include "../algebra/tensor.h"
-#include "../algebra/term.h"
-
 #include "wick_theorem.h"
+#include "wick_theorem_print.h"
 
-#define PRINT(detail, code)                                                    \
-  if (print_ >= detail) {                                                      \
-    code                                                                       \
-  }
+namespace {
 
-void print_key(std::tuple<int, int, bool, int> key, int n);
-void print_contraction(const OperatorProduct &ops,
-                       const std::vector<Tensor> &tensors,
-                       const std::vector<std::vector<bool>> &bit_map_vec,
-                       const std::vector<SQOperator> &sqops,
-                       const std::vector<int> sign_order);
+/// Return the vector [0, 1, ..., n - 1]
+std::vector<int> identity_permutation(std::size_t n) {
+  std::vector<int> result(n);
+  std::iota(result.begin(), result.end(), 0);
+  return result;
+}
 
-void print_contraction_graph(const OperatorProduct &ops,
-                             const CompositeContraction &contractions,
-                             const std::vector<int> ops_perm,
-                             const std::vector<int> contr_perm);
-
-std::string contraction_signature(const OperatorProduct &ops,
-                                  const CompositeContraction &contractions,
-                                  const std::vector<int> &ops_perm,
-                                  const std::vector<int> &contr_perm);
-
-using namespace std;
-
-std::pair<bool, scalar_t>
-is_ops_permutation_valid(const std::vector<int> &num_fermionic_ops,
-                         std::vector<int> ops_perm,
-                         const std::vector<std::vector<bool>> &permutable) {
-  // ok, so we are given a permutation of some operators and a matrix that tells
-  // us which operators/contractions commute. Let's find out if this permutation
-  // is consistent with the allowed permutations.
-
+/// Return the sign of a permutation of operators, or nothing if the permutation
+/// swaps operators that do not commute
+/// @param num_fermionic_ops the number of fermions in each operator
+std::optional<int>
+ops_permutation_sign(std::vector<int> ops_perm,
+                     const std::vector<int> &num_fermionic_ops,
+                     const std::vector<std::vector<bool>> &commutable) {
   // Here we reorder the operators one by one and in the process check if
   // this permutation is allowed. We also keep track of the sign, which
   // depends on the number of fermionic second quantized operators permuted
   int sign = 1;
-  int n = ops_perm.size();
-  for (int i = 0; i < n - 1; i++) {
-    // Last i elements are already in place
-    for (int j = 0; j < n - i - 1; j++) {
-      if (ops_perm[j + 1] < ops_perm[j]) {
-        // permutable
-        if (permutable[ops_perm[j + 1]][ops_perm[j]]) {
-          // the parity is given by the product of number of operators
-          sign *= 1 - 2 * ((num_fermionic_ops[ops_perm[j + 1]] *
-                            num_fermionic_ops[ops_perm[j]]) %
-                           2);
-          swap(ops_perm[j], ops_perm[j + 1]);
-        } else {
-          // this permutation is not valid
-          return std::pair(false, scalar_t(1));
+  for (auto last = ops_perm.size(); last > 1; --last) {
+    // the elements from last onwards are already in place
+    for (auto i = 1uz; i < last; ++i) {
+      int &left = ops_perm[i - 1];
+      int &right = ops_perm[i];
+      if (right < left) {
+        if (not commutable[right][left]) {
+          return std::nullopt;
         }
+        if (num_fermionic_ops[left] * num_fermionic_ops[right] % 2 != 0) {
+          sign = -sign;
+        }
+        std::swap(left, right);
       }
     }
   }
-  return std::pair(true, scalar_t(sign));
+  return sign;
 }
 
-bool do_contractions_commute(int i, int j, const OperatorProduct &ops,
+/// Return true if rearranging two operators does not change the result of a
+/// contraction. This is the case if they are not connected by a contraction of
+/// one creation and one annihilation operator
+bool do_contractions_commute(int i, int j,
                              const CompositeContraction &contractions) {
-  // contractions commute if rearranging two operators does not change the final
-  // result
-  // loop over all elementary contractions
-  for (const auto &el_contr : contractions) {
-    // Check if this is a single contraction. Its creation and annihilation
-    // legs may belong to different general spaces, so determine the role of
-    // each operator across all spaces before comparing them.
-    if (el_contr.num_ops() == 2) {
-      int i_cre = 0;
-      int i_ann = 0;
-      int j_cre = 0;
-      int j_ann = 0;
-      for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-        i_cre += el_contr[i].cre(s);
-        i_ann += el_contr[i].ann(s);
-        j_cre += el_contr[j].cre(s);
-        j_ann += el_contr[j].ann(s);
-      }
-      if (i_cre * j_ann > 0 || i_ann * j_cre > 0) {
-        return false;
-      }
-    }
-  }
-  return true;
+  // Check if this operator has a creation/annihilation leg. The two legs may
+  // belong to different general spaces
+  auto has_cre = [](const GraphMatrix &g) {
+    return std::ranges::any_of(g.elements(),
+                               [](auto p) { return p.first > 0; });
+  };
+  auto has_ann = [](const GraphMatrix &g) {
+    return std::ranges::any_of(g.elements(),
+                               [](auto p) { return p.second > 0; });
+  };
+  return std::ranges::none_of(
+      contractions, [&](const ElementaryContraction &contraction) {
+        return contraction.num_ops() == 2 and
+               ((has_cre(contraction[i]) and has_ann(contraction[j])) or
+                (has_ann(contraction[i]) and has_cre(contraction[j])));
+      });
 }
 
-std::tuple<OperatorProduct, CompositeContraction, scalar_t>
+} // namespace
+
+std::tuple<OperatorProduct, CompositeContraction, int>
 WickTheorem::canonicalize_contraction_graph(
-    const OperatorProduct &ops, const CompositeContraction &contractions) {
+    const OperatorProduct &ops,
+    const CompositeContraction &contractions) const {
+  const int nops = static_cast<int>(ops.size());
 
-  PRINT(PrintLevel::Detailed,
-        cout << "  Graph of the contraction to canonicalize:" << endl;
-        const auto input_ops_perm = iota_vector<int>(ops.size());
-        const auto input_contr_perm = iota_vector<int>(contractions.size());
-        print_contraction_graph(ops, contractions, input_ops_perm,
-                                input_contr_perm););
-
-  const int nops = ops.size();
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "  Graph of the contraction to canonicalize:" << std::endl;
+    print_contraction_graph(ops, contractions, identity_permutation(nops),
+                            identity_permutation(contractions.size()));
+  }
 
   // create a matrix that tells us if we can permute the position of two
   // operators
   std::vector<std::vector<bool>> commutable(nops,
                                             std::vector<bool>(nops, false));
-  for (int i = 0; i < nops; i++) {
-    for (int j = 0; j < nops; j++) {
-      // check if commuting operators i and j changes the contraction
-      if (do_contractions_commute(i, j, ops, contractions)) {
-        commutable[i][j] = true;
-      }
+  for (int i = 0; i < nops; ++i) {
+    for (int j = 0; j < nops; ++j) {
+      commutable[i][j] = do_contractions_commute(i, j, contractions);
     }
   }
-
-  PRINT(
-      PrintLevel::Detailed, cout << "\n  Commutable operator matrix:" << endl;
-      for (const auto row : commutable) {
-        cout << "    ";
-        PRINT_ELEMENTS(row);
-        cout << endl;
-      };
-      cout << endl;);
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Commutable operator matrix:" << std::endl;
+    for (const auto &row : commutable) {
+      print_elements(row, "    ");
+      std::cout << std::endl;
+    }
+    std::cout << std::endl;
+  }
 
   std::vector<int> num_fermionic_ops;
   for (const auto &op : ops) {
     num_fermionic_ops.push_back(op.num_fermionic_ops());
   }
 
-  // 1. Generate all possible permutation of operators
-  // these vectors store the allowed permutations
-  std::vector<std::vector<int>> ops_perms;
-  std::vector<scalar_t> ops_perms_sign;
-  {
-    // Loop over all permutations of operators
-    std::vector<int> ops_perm(ops.size());
-    std::iota(ops_perm.begin(), ops_perm.end(), 0);
-    do {
-      if (const auto [is_valid, sign] =
-              is_ops_permutation_valid(num_fermionic_ops, ops_perm, commutable);
-          is_valid) {
-        ops_perms.push_back(ops_perm);
-        ops_perms_sign.push_back(sign);
-        PRINT(PrintLevel::Detailed, cout << "  Operator permutation: ";
-              PRINT_ELEMENTS(ops_perm);
-              cout << ", sign = " << sign.repr() << " (allowed)" << endl;);
+  // 1. Generate all the allowed permutations of operators and their sign
+  std::vector<std::pair<std::vector<int>, int>> ops_perms;
+  auto ops_perm = identity_permutation(nops);
+  do {
+    const auto sign =
+        ops_permutation_sign(ops_perm, num_fermionic_ops, commutable);
+    if (sign) {
+      ops_perms.emplace_back(ops_perm, *sign);
+    }
+    if (prints(PrintLevel::Detailed)) {
+      print_elements(ops_perm, "  Operator permutation: ");
+      if (sign) {
+        std::cout << ", sign = " << scalar_t(*sign).repr() << " (allowed)"
+                  << std::endl;
       } else {
-        PRINT(PrintLevel::Detailed, cout << "  Operator permutation: ";
-              PRINT_ELEMENTS(ops_perm); cout << " (not allowed)" << endl;);
+        std::cout << " (not allowed)" << std::endl;
       }
-    } while (std::next_permutation(ops_perm.begin(), ops_perm.end()));
+    }
+  } while (std::ranges::next_permutation(ops_perm).found);
+
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Found " << ops_perms.size()
+              << " valid operator permutations\n"
+              << std::endl;
   }
-  PRINT(PrintLevel::Detailed, cout << "\n  Found " << ops_perms.size()
-                                   << " valid operator permutations\n"
-                                   << endl;);
 
   // The graph order is lexicographic: operators first, then contractions. We
   // exploit this to consider contraction order only for operator permutations
   // that produce the minimum operator sequence.
 
-  // Pass 1: find the minimum operator sequence among all valid op permutations.
-  // Cost: O(|ops_perms| × nops).
-  auto ops_seq_less = [&](int a, int b) -> bool {
-    for (int i = 0; i < nops; i++) {
-      if (ops[ops_perms[a][i]] < ops[ops_perms[b][i]])
-        return true;
-      if (ops[ops_perms[b][i]] < ops[ops_perms[a][i]])
-        return false;
-    }
-    return false; // equal
+  // 2. Find the permutations that give the minimum sequence of operators. There
+  // is only one if the operators are distinguishable, which is the common case.
+  auto operator_sequence_less = [&ops](const auto &lhs, const auto &rhs) {
+    auto get_op = [&ops](int i) -> const Operator & { return ops[i]; };
+    return std::ranges::lexicographical_compare(lhs.first, rhs.first, {},
+                                                get_op, get_op);
   };
+  const auto minimum =
+      std::ranges::min_element(ops_perms, operator_sequence_less);
+  auto tied_perms = ops_perms | std::views::filter([&](const auto &perm) {
+                      // no permutation is smaller than the minimum
+                      return not operator_sequence_less(*minimum, perm);
+                    });
 
-  int min_ops_idx = 0;
-  for (int a = 1; a < static_cast<int>(ops_perms.size()); a++) {
-    if (ops_seq_less(a, min_ops_idx))
-      min_ops_idx = a;
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "  Tie set size: " << std::ranges::distance(tied_perms)
+              << " op permutation(s)\n"
+              << std::endl;
   }
 
-  // Pass 2: collect the tie set - all op permutations with the same minimum
-  // operator sequence.  k == 1 whenever the operators are distinguishable,
-  // which is the common case.
-  std::vector<int> tied_ops;
-  for (int a = 0; a < static_cast<int>(ops_perms.size()); a++) {
-    if ((not ops_seq_less(a, min_ops_idx)) and
-        (not ops_seq_less(min_ops_idx, a))) {
-      tied_ops.push_back(a);
-    }
-  }
-
-  PRINT(PrintLevel::Detailed, cout << "  Tie set size: " << tied_ops.size()
-                                   << " op permutation(s)\n"
-                                   << endl;);
-
-  // Pass 3: sort the contractions once for each tied operator permutation.
+  // 3. Sort the contractions once for each tied operator permutation.
   // This directly gives the minimum contraction sequence for that operator
   // order and avoids enumerating all c! contraction permutations.
-  int canonical_ops_perm_idx = tied_ops[0];
+  const std::pair<std::vector<int>, int> *canonical_ops_perm = nullptr;
   std::vector<int> canonical_contr_perm;
-  bool have_canonical_contr_perm = false;
 
-  auto contraction_sequence_less =
-      [&](int lhs_ops_idx, const std::vector<int> &lhs_perm, int rhs_ops_idx,
-          const std::vector<int> &rhs_perm) {
-        for (std::size_t c = 0; c < lhs_perm.size(); ++c) {
-          const auto &lhs = contractions[lhs_perm[c]];
-          const auto &rhs = contractions[rhs_perm[c]];
-          if (canonical_contraction_less(lhs, ops_perms[lhs_ops_idx], rhs,
-                                         ops_perms[rhs_ops_idx])) {
-            return true;
-          }
-          if (canonical_contraction_less(rhs, ops_perms[rhs_ops_idx], lhs,
-                                         ops_perms[lhs_ops_idx])) {
-            return false;
-          }
-        }
+  auto is_smaller_than_canonical = [&](const std::vector<int> &ops_perm,
+                                       const std::vector<int> &contr_perm) {
+    const auto &canonical_perm = canonical_ops_perm->first;
+    for (const auto [c, canonical_c] :
+         std::views::zip(contr_perm, canonical_contr_perm)) {
+      const auto &lhs = contractions[c];
+      const auto &rhs = contractions[canonical_c];
+      if (canonical_contraction_less(lhs, ops_perm, rhs, canonical_perm)) {
+        return true;
+      }
+      if (canonical_contraction_less(rhs, canonical_perm, lhs, ops_perm)) {
         return false;
-      };
+      }
+    }
+    return false;
+  };
 
-  for (int oi : tied_ops) {
-    std::vector<int> con_perm(contractions.size());
-    std::iota(con_perm.begin(), con_perm.end(), 0);
-    std::stable_sort(con_perm.begin(), con_perm.end(), [&](int lhs, int rhs) {
-      return canonical_contraction_less(contractions[lhs], ops_perms[oi],
-                                        contractions[rhs], ops_perms[oi]);
+  for (const auto &perm : tied_perms) {
+    auto contr_perm = identity_permutation(contractions.size());
+    std::ranges::stable_sort(contr_perm, [&](int lhs, int rhs) {
+      return canonical_contraction_less(contractions[lhs], perm.first,
+                                        contractions[rhs], perm.first);
     });
-
-    if (!have_canonical_contr_perm ||
-        contraction_sequence_less(oi, con_perm, canonical_ops_perm_idx,
-                                  canonical_contr_perm)) {
-      canonical_ops_perm_idx = oi;
-      canonical_contr_perm = std::move(con_perm);
-      have_canonical_contr_perm = true;
+    if (not canonical_ops_perm or
+        is_smaller_than_canonical(perm.first, contr_perm)) {
+      canonical_ops_perm = &perm;
+      canonical_contr_perm = std::move(contr_perm);
     }
   }
 
-  // Get the sign associated with rearranging the operators
-  const scalar_t canonical_sign = ops_perms_sign[canonical_ops_perm_idx];
-
-  // Get the canonical order of the operators
+  // 4. Apply the permutations. The order of the operators determines also the
+  // order of the graph matrices of each contraction
+  const auto &[canonical_order, canonical_sign] = *canonical_ops_perm;
   OperatorProduct canonical_ops;
-  for (int o : ops_perms[canonical_ops_perm_idx]) {
+  for (int o : canonical_order) {
     canonical_ops.push_back(ops[o]);
   }
-
-  // Get the canonical order of the contractions
-  // permute the order and operator upon a contraction acts
   CompositeContraction canonical_contr;
   for (int c : canonical_contr_perm) {
     std::vector<GraphMatrix> permuted_contr;
-    for (int o : ops_perms[canonical_ops_perm_idx]) {
+    for (int o : canonical_order) {
       permuted_contr.push_back(contractions[c][o]);
     }
     canonical_contr.push_back(permuted_contr);
   }
 
-  PRINT(PrintLevel::Detailed,
-        cout << "\n  Canonical form of the contraction:" << endl;
-        cout << "    Sign = " << canonical_sign.repr() << endl;
-        cout << "    Operator permutation: ";
-        PRINT_ELEMENTS(ops_perms[canonical_ops_perm_idx]); cout << endl;
-        cout << "    Contraction permutation: ";
-        PRINT_ELEMENTS(canonical_contr_perm); cout << endl;
-        cout << "    Graph of the canonical contraction:" << endl;
-        print_contraction_graph(ops, contractions,
-                                ops_perms[canonical_ops_perm_idx],
-                                canonical_contr_perm);
-        cout << endl;);
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Canonical form of the contraction:" << std::endl;
+    std::cout << "    Sign = " << scalar_t(canonical_sign).repr() << std::endl;
+    print_elements(canonical_order, "    Operator permutation: ");
+    std::cout << std::endl;
+    print_elements(canonical_contr_perm, "    Contraction permutation: ");
+    std::cout << std::endl;
+    std::cout << "    Graph of the canonical contraction:" << std::endl;
+    print_contraction_graph(ops, contractions, canonical_order,
+                            canonical_contr_perm);
+    std::cout << std::endl;
+  }
 
-  return std::make_tuple(canonical_ops, canonical_contr, canonical_sign);
+  return {canonical_ops, canonical_contr, canonical_sign};
 }

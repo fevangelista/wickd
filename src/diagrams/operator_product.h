@@ -6,20 +6,18 @@
 
 class OperatorProduct : public Product<Operator> {
 public:
-  /// Constructors
-  OperatorProduct() : Product<Operator>() {}
-  OperatorProduct(Product<Operator> &&opprod) : Product<Operator>(opprod) {}
-  OperatorProduct(const std::vector<Operator> &operators)
-      : Product<Operator>(operators) {}
-  OperatorProduct(std::initializer_list<Operator> operators)
-      : Product<Operator>(operators) {}
+  using Product<Operator>::Product;
+  OperatorProduct(const Product<Operator> &product)
+      : Product<Operator>(product) {}
 
-  scalar_t canonicalize();
+  /// Sort the operators that commute and return the sign of the permutation
+  int canonicalize();
 
+  /// The number of second quantized operators
   int num_ops() const;
 };
 
-OperatorProduct operator*(const OperatorProduct &l, const OperatorProduct &r);
+OperatorProduct operator*(OperatorProduct lhs, const OperatorProduct &rhs);
 
 /// Hash function for OperatorProduct
 template <> struct ankerl::unordered_dense::hash<OperatorProduct> {

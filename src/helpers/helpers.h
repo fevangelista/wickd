@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <iostream>
-#include <numeric>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -49,26 +48,3 @@ void print_elements(const Range &range, std::string_view prefix = "") {
   }
   std::cout << "]";
 }
-
-template <class T> std::vector<T> iota_vector(size_t size, T value = T(0)) {
-  std::vector<T> v(size);
-  std::iota(v.begin(), v.end(), value);
-  return v;
-}
-
-// A class to count indices
-class index_counter {
-private:
-  std::vector<int> counter_;
-
-public:
-  index_counter(int n) : counter_(n, 0) {}
-  // A next available value of index i
-  int next_index(int i) {
-    int index = counter_[i];
-    counter_[i] += 1;
-    return index;
-  }
-  // The value of index i
-  int index(int i) { return counter_[i]; }
-};

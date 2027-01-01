@@ -24,7 +24,7 @@ void OperatorExpression::canonicalize() {
   OperatorExpression result;
   for (const auto &[product, c] : terms_) {
     OperatorProduct canonical_product(product);
-    const scalar_t sign = canonical_product.canonicalize();
+    const int sign = canonical_product.canonicalize();
     result.add(canonical_product, sign * c);
   }
   *this = std::move(result);

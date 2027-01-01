@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <string>
 #include <vector>
 
@@ -16,20 +17,22 @@ public:
   /// @param cre: the number of creation operators per orbital space
   /// @param ann: the number of annihilation operators per orbital space
   Operator(const std::string &label, const std::vector<int> &cre,
-           const std::vector<int> &ann);
+           const std::vector<int> &ann)
+      : label_(label), graph_matrix_(cre, ann) {}
 
-  Operator(const std::string &label, const GraphMatrix &graph_matrix);
+  Operator(const std::string &label, const GraphMatrix &graph_matrix)
+      : label_(label), graph_matrix_(graph_matrix) {}
 
   /// Return the label of the operator
-  const std::string &label() const;
+  const std::string &label() const { return label_; }
 
   /// The graph matrix object
-  GraphMatrix graph_matrix() const;
+  const GraphMatrix &graph_matrix() const { return graph_matrix_; }
 
   /// One over the number of permutations of equivalent operators
   scalar_t factor() const;
 
-  Operator adjoint() const;
+  Operator adjoint() const { return Operator(label_, graph_matrix_.adjoint()); }
 
   /// Return the number of creation operators in space
   int cre(int space) const;
@@ -39,22 +42,16 @@ public:
 
   /// Return the number of creation + annilation operators represented by this
   /// graph_matrix
-  int num_ops() const;
+  int num_ops() const { return graph_matrix_.num_ops(); }
 
   /// Return the number of fermionic creation + annihilation operators
   int num_fermionic_ops() const;
 
-  /// Comparison operator used for sorting
-  bool operator<(Operator const &other) const;
-
-  bool operator==(Operator const &other) const;
-  bool operator!=(Operator const &other) const;
+  /// Comparison operators used for sorting. The labels are compared first
+  auto operator<=>(const Operator &) const = default;
 
   /// Return a string representation of the operator
   std::string str() const;
-
-  /// Write a string representation of the operator to a stream
-  friend std::ostream &operator<<(std::ostream &os, const Operator &op);
 
 private:
   /// The label of the operator
@@ -64,10 +61,11 @@ private:
   GraphMatrix graph_matrix_;
 };
 
+/// Write a string representation of the operator to a stream
+std::ostream &operator<<(std::ostream &os, const Operator &op);
+
 /// Check if two operators commute
 bool do_operators_commute(const Operator &a, const Operator &b);
-
-bool operator_noncommuting_less(const Operator &a, const Operator &b);
 
 // Helper functions
 
@@ -75,9 +73,6 @@ bool operator_noncommuting_less(const Operator &a, const Operator &b);
 Operator make_diag_operator(const std::string &label,
                             const std::vector<char> &cre_labels,
                             const std::vector<char> &ann_labels);
-
-/// Return the particle rank of a vector of operators
-int sum_num_ops(const std::vector<Operator> &ops);
 
 /// Hash function for Operator
 template <> struct ankerl::unordered_dense::hash<Operator> {
