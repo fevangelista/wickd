@@ -126,22 +126,14 @@ static bool can_reorder(const Product<SQOperator> &ops) {
   return true;
 }
 
-#define NEW_CANONICALIZATION 1
 scalar_t SymbolicTerm::canonicalize() {
   scalar_t factor(1);
 
-//
-// 1. Sort the tensors according to a score function
-//
-#if NEW_CANONICALIZATION
+  // 1. Sort the tensors according to a score function
   using score_t =
       std::tuple<std::string, int, std::vector<int>, std::vector<int>,
                  std::vector<std::pair<std::string, std::vector<int>>>,
                  std::vector<std::pair<std::string, std::vector<int>>>, Tensor>;
-#else
-  using score_t =
-      std::tuple<std::string, int, std::vector<int>, std::vector<int>, Tensor>;
-#endif
 
   std::vector<score_t> scores;
 
@@ -165,7 +157,6 @@ scalar_t SymbolicTerm::canonicalize() {
     auto upper_conn = tensor_connectivity(tensor, true);
 
     // e) store the score
-#if NEW_CANONICALIZATION
     scores.push_back(std::make_tuple(label, rank, num_low, num_upp, lower_conn,
                                      upper_conn, tensor));
     WPRINT(
@@ -178,21 +169,13 @@ scalar_t SymbolicTerm::canonicalize() {
           std::cout << " " << str_vec.first << " ";
           PRINT_ELEMENTS(str_vec.second);
         });
-
-#else
-    scores.push_back(std::make_tuple(label, rank, num_low, num_upp, tensor));
-#endif
   }
 
   // sort and rearrange tensors
   std::sort(scores.begin(), scores.end());
   tensors_.clear();
   for (const auto &score : scores) {
-#if NEW_CANONICALIZATION
     tensors_.push_back(std::get<6>(score));
-#else
-    tensors_.push_back(std::get<4>(score));
-#endif
   }
 
   // 2. Relabel indices of tensors and operators
@@ -257,57 +240,7 @@ scalar_t SymbolicTerm::canonicalize() {
     factor *= canonicalize_sqops(operators_, false);
   }
 
-  simplify();
-
   WPRINT(std::cout << "\n  " << str();)
-
-  return factor;
-}
-
-scalar_t SymbolicTerm::simplify() {
-  WPRINT(cout << "\nSymbolic term simplification " << endl;);
-  scalar_t factor = 1;
-  // Canonicalize each space separately
-  for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
-    WPRINT(cout << "\nSpace " << orbital_subspaces->label(s) << endl;);
-
-    std::vector<std::vector<Index>> equivalent_classes;
-    std::vector<std::pair<std::bitset<64>, std::bitset<64>>> ul_bit_masks;
-    for (const auto &tensor : tensors_) {
-      std::bitset<64> upper_bits, lower_bits;
-      {
-        std::vector<Index> equivalent;
-        for (const auto &u : tensor.upper()) {
-          if (u.space() == s) {
-            equivalent.push_back(u);
-            upper_bits[u.pos()] = true;
-          }
-        }
-        if (equivalent.size() > 0)
-          equivalent_classes.push_back(equivalent);
-      }
-      {
-        std::vector<Index> equivalent;
-        for (const auto &l : tensor.lower()) {
-          if (l.space() == s) {
-            equivalent.push_back(l);
-            lower_bits[l.pos()] = true;
-          }
-        }
-        if (equivalent.size() > 0)
-          equivalent_classes.push_back(equivalent);
-      }
-      ul_bit_masks.push_back(std::make_pair(upper_bits, lower_bits));
-    }
-    WPRINT(
-        for (const auto &v : equivalent_classes) {
-          PRINT_ELEMENTS(v);
-          cout << endl;
-        } for (const auto &[ub, lb] : ul_bit_masks) {
-          cout << ub << endl;
-          cout << lb << endl;
-        });
-  }
 
   return factor;
 }
@@ -470,16 +403,9 @@ SymbolicTerm::tensor_connectivity(const Tensor &t, bool upper) const {
       std::vector<Index> indices2 = upper ? tensor.lower() : tensor.upper();
       sort(indices2.begin(), indices2.end());
 
-      std::vector<Index> indices3 = tensor.upper();
-      sort(indices3.begin(), indices3.end());
-
       std::vector<Index> common_lower_indices;
       set_intersection(indices.begin(), indices.end(), indices2.begin(),
                        indices2.end(), back_inserter(common_lower_indices));
-
-      std::vector<Index> common_upper_indices;
-      set_intersection(indices.begin(), indices.end(), indices3.begin(),
-                       indices3.end(), back_inserter(common_upper_indices));
 
       result.push_back(std::make_pair(
           tensor.label(), num_indices_per_space(common_lower_indices)));
