@@ -1,7 +1,12 @@
 #include <algorithm>
-#include <future>
+#include <atomic>
+#include <exception>
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <new>
+#include <system_error>
+#include <thread>
 
 #include "helpers/unordered_dense.h"
 
@@ -121,30 +126,75 @@ Expression WickTheorem::process_contractions_threads(scalar_t factor,
   PRINT(PrintLevel::Summary,
         std::cout << "\n- Step 3. Processing contractions" << std::endl;)
 
-  // Vector to store futures of each async call
-  std::vector<std::future<Expression>> futures;
-  int ops_rank = ops.num_ops();
+  const int ops_rank = ops.num_ops();
+  const std::size_t ncontractions = contractions_.size();
 
-  // Launch async tasks for each contraction
-  for (const auto &contraction_vec : contractions_) {
-    futures.push_back(
-        std::async(std::launch::async, [this, &ops, &contraction_vec, factor,
-                                        minrank, maxrank, ops_rank] {
-          return process_single_contraction(ops, contraction_vec, minrank,
-                                            maxrank, factor, ops_rank);
-        }));
+  // Every contraction writes only to its own slot, so that the results can be
+  // combined in the same order no matter which thread produced them
+  std::vector<Expression> results(ncontractions);
+  std::vector<std::exception_ptr> errors(ncontractions);
+
+  // Use at most one thread per core. Messages are written to std::cout while a
+  // contraction is processed, so use only the calling thread when printing
+  std::size_t nworkers = 1;
+  if (print_ == PrintLevel::None) {
+    nworkers = std::min<std::size_t>(
+        ncontractions, std::max(1u, std::thread::hardware_concurrency()));
+  }
+  nworkers = std::max<std::size_t>(nworkers, 1);
+
+  // Timers are accumulated separately by each worker. The workers must not
+  // touch timers_, because std::map::operator[] inserts missing keys
+  std::vector<std::map<std::string, double>> worker_timers(nworkers);
+
+  // Each worker takes the next available contraction until none are left
+  std::atomic<std::size_t> next_contraction{0};
+  auto work = [&](std::size_t worker) noexcept {
+    for (std::size_t i = next_contraction++; i < ncontractions;
+         i = next_contraction++) {
+      try {
+        results[i] =
+            process_single_contraction(ops, contractions_[i], minrank, maxrank,
+                                       factor, ops_rank, worker_timers[worker]);
+      } catch (...) {
+        errors[i] = std::current_exception();
+      }
+    }
+  };
+
+  // The calling thread is one of the workers. If the system cannot provide
+  // more threads, the workers that did start process all the contractions
+  std::vector<std::thread> threads;
+  threads.reserve(nworkers - 1);
+  try {
+    for (std::size_t worker = 1; worker < nworkers; ++worker) {
+      threads.emplace_back(work, worker);
+    }
+  } catch (const std::system_error &) {
+  } catch (const std::bad_alloc &) {
+  }
+  work(0);
+  for (auto &thread : threads) {
+    thread.join();
   }
 
-  // Combine the results of all futures into a single Expression
-  Expression result;
+  for (const auto &timers : worker_timers) {
+    for (const auto &[label, time] : timers) {
+      timers_[label] += time;
+    }
+  }
 
-  // Use std::accumulate to sum all the results
-  for (auto &fut : futures) {
-    result += fut.get(); // Get the result from the future and add to the result
+  // Combine the results into a single Expression
+  Expression result;
+  for (std::size_t i = 0; i < ncontractions; ++i) {
+    if (errors[i]) {
+      std::rethrow_exception(errors[i]);
+    }
+    result += results[i];
   }
 
   // Check if any contractions were processed
-  if (futures.empty()) {
+  if (ncontractions == 0) {
     PRINT(PrintLevel::Summary, std::cout << "\n  No contractions generated\n"
                                          << std::endl;)
   }
@@ -155,7 +205,7 @@ Expression WickTheorem::process_contractions_threads(scalar_t factor,
 Expression WickTheorem::process_single_contraction(
     const OperatorProduct &ops, const std::vector<int> &contraction_vec,
     const int minrank, const int maxrank, const scalar_t factor,
-    const int ops_rank) {
+    const int ops_rank, std::map<std::string, double> &timers) {
   Expression result;
   int contr_rank = 0;
   for (int c : contraction_vec) {
@@ -176,12 +226,12 @@ Expression WickTheorem::process_single_contraction(
             ? canonicalize_contraction_graph(ops, contraction)
             : std::make_tuple(ops, canonical_contraction_order(contraction),
                               scalar_t(1));
-    timers_["canonicalize_contraction_graph"] += tc.get();
+    timers["canonicalize_contraction_graph"] += tc.get();
 
     timer te;
     std::pair<SymbolicTerm, scalar_t> term_factor =
         evaluate_contraction(best_ops, best_contractions, factor * sign);
-    timers_["evaluate_contraction"] += te.get();
+    timers["evaluate_contraction"] += te.get();
 
     SymbolicTerm &term = term_factor.first;
     scalar_t canonicalize_factor = term.canonicalize();

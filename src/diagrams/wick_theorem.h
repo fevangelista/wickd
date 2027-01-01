@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -187,16 +188,20 @@ private:
   Expression process_contractions(scalar_t factor, const OperatorProduct &ops,
                                   const int minrank, const int maxrank);
 
-  /// Process the contractions generated in step 2. using threads
+  /// Process the contractions generated in step 2. using at most one thread
+  /// per core
   Expression process_contractions_threads(scalar_t factor,
                                           const OperatorProduct &ops,
                                           const int minrank, const int maxrank);
 
+  /// Process one contraction and add the time spent to timers. This function
+  /// is called concurrently, so it must not modify any data member
   Expression process_single_contraction(const OperatorProduct &ops,
                                         const std::vector<int> &contraction_vec,
                                         const int minrank, const int maxrank,
                                         const scalar_t factor,
-                                        const int ops_rank);
+                                        const int ops_rank,
+                                        std::map<std::string, double> &timers);
 
   /// Apply the contraction to this set of operators and produce a term
   std::pair<SymbolicTerm, scalar_t>
