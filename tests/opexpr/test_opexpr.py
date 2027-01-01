@@ -86,3 +86,32 @@ def test_gen_op_diagonal():
     diagonal = w.op("t", ["a+ a+ a a", "a+ b+ b a", "b+ b+ b b"])
     components = w.gen_op("t", 2, "abv", "cab", diagonal=False)
     assert components == all_components - diagonal
+
+
+def test_opexpr_terms():
+    initialize()
+    T = w.op("t", ["v+ o", "v+ v+ o o"])
+    terms = T.terms()
+    assert len(terms) == 2
+    # the products can be contracted one at a time
+    wt = w.WickTheorem()
+    F = w.op("f", ["o+ v"])
+    total = w.Expression()
+    for product, coefficient in (F @ T).terms():
+        total = total + wt.contract(coefficient, product, 0, 4)
+    assert total == wt.contract(F @ T, 0, 4)
+
+
+def test_opexpr_zero():
+    """Terms that are equal to zero are not stored"""
+    initialize()
+    T = w.op("t", ["v+ o", "v+ v+ o o", "v+ v+ v+ o o o"])
+    assert len(w.rational(0) * T) == 0
+
+    expr = w.expression("t^{o0}_{v0}")
+    assert expr * w.rational(0) == w.Expression()
+
+    T.add2(T, w.rational(1))
+    assert T == w.rational(2) * w.op("t", ["v+ o", "v+ v+ o o", "v+ v+ v+ o o o"])
+    T.add2(T, w.rational(-1))
+    assert len(T) == 0

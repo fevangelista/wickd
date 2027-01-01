@@ -328,3 +328,21 @@ def test_wick_theorem_14():
 
     print_comparison(test, ref.canonicalize())
     assert test == ref
+
+
+def test_timers():
+    initialize()
+    for single_threaded in (True, False):
+        wt = w.WickTheorem()
+        wt.set_single_threaded(single_threaded)
+        assert wt.timers() == {}
+        wt.contract(w.op("f", ["o+ v"]) @ w.op("t", ["v+ o"]), 0, 0)
+        timers = wt.timers()
+        assert set(timers) == {
+            "step 1",
+            "step 2",
+            "step 3",
+            "canonicalize_contraction_graph",
+            "evaluate_contraction",
+        }
+        assert all(time >= 0 for time in timers.values())

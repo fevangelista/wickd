@@ -72,7 +72,7 @@ public:
 
   /// @brief Addition operator
   /// @param rhs the term to add
-  Derived &operator+(const Algebra &rhs) {
+  Derived operator+(const Algebra &rhs) const {
     Derived result;
     for (const auto &[e, c] : terms()) {
       result.add(e, c);
@@ -125,6 +125,10 @@ public:
   /// @brief Scalar multiplication assignment operator
   /// @param rhs the scalar to multiply by
   Algebra &operator*=(scalar_t factor) {
+    // terms with a zero coefficient are not stored
+    if (factor == 0) {
+      terms_.clear();
+    }
     for (auto &[e, c] : terms()) {
       c *= factor;
     }
