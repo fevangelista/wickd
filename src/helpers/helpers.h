@@ -14,15 +14,12 @@
 std::string join(const std::vector<std::string> &svec,
                  const std::string &sep = ",");
 
-/// Split a string.  Default delimiters are spaces (\s) and/or commas
-std::vector<std::string> split(const std::string &s,
-                               std::regex re = std::regex("[\\s,]+"));
-
-/// Find all occurences of a pattern
-std::vector<std::string> findall(std::string_view s, const std::regex &regex);
-
 /// Split indices
 std::vector<std::string> split_indices(const std::string &s);
+
+/// Parse a product of operators written as, e.g., "v+ v+ o o". Returns the
+/// label of the space of each operator, and true if it is a creation operator
+std::vector<std::pair<char, bool>> parse_operators(const std::string &s);
 
 template <class T> std::vector<T> iota_vector(size_t size, T value = T(0)) {
   std::vector<T> v(size);

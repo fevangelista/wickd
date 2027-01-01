@@ -199,9 +199,8 @@ Tensor make_tensor(const std::string &label,
 
 Tensor make_tensor_from_str(const std::string &s, SymmetryType symmetry) {
   std::smatch sm;
-  auto const tensor_re = std::regex(
-      "([a-zA-Z0-9]+)\\^\\{([\\w,\\s]*)\\}_\\{([\\w,\\s]*)\\}"
-      "(?:\\[([A-SN*,]+)\\])?");
+  static const std::regex tensor_re(
+      R"((\w+)\^\{([\w\s,]*)\}_\{([\w\s,]*)\}(?:\[([ASN*,]+)\])?)");
   auto m = std::regex_match(s, sm, tensor_re);
   if (not m) {
     throw std::runtime_error("\nCould not convert the string " + s +

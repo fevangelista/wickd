@@ -1,3 +1,4 @@
+import pytest
 import wickd as w
 
 
@@ -40,3 +41,34 @@ def test_opexpr3():
     op1 = w.op("a", ["v+ o+ o v", "o+ v+ v o"], unique=True)
     op2 = w.op("a", ["v+ o+ v o"])
     assert op1 == op2
+
+
+def initialize():
+    w.reset_space()
+    w.add_space("o", "fermion", "occupied", ["i", "j", "k", "l", "m", "n"])
+    w.add_space("v", "fermion", "unoccupied", ["a", "b", "c", "d", "e", "f"])
+
+
+def test_op_strings():
+    """op and operator_expr read the components in the same way"""
+    initialize()
+    for text in ["v+ o", "v+,o", " v^ o ", "v+o"]:
+        assert str(w.op("t", [text])) == "+ t { v+ o }"
+        expr = w.operator_expr("t", [text], False)
+        assert str(expr) == "t^{o0}_{v0} a+(v0) a-(o0)"
+    assert str(w.operator_expr("E", [""], False)) == "E^{}_{}"
+
+    for text in ["v + o", "v+ 3 o", "v++ o", "v+ x", "v+ * o"]:
+        with pytest.raises(RuntimeError):
+            w.op("t", [text])
+        with pytest.raises(RuntimeError):
+            w.operator_expr("t", [text], False)
+
+
+def test_operator_expr_coefficient():
+    initialize()
+    expr = w.operator_expr(
+        "t", ["v+ o", "v+ v+ o o"], True, coefficient=w.rational(-1, 4)
+    )
+    assert len(expr) == 2
+    assert all(c == w.rational(-1, 4) for _, c in expr)
