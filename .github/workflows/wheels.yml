@@ -36,7 +36,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-latest]
+        # ubuntu-24.04: the i686 containers have no network access on ubuntu-26.04
+        os: [macos-15, ubuntu-24.04]
         
     steps:
       - uses: actions/checkout@v5
