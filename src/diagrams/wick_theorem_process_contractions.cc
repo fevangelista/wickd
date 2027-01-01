@@ -253,11 +253,9 @@ WickTheorem::process_contraction(scalar_t factor, const OperatorProduct &ops,
   timers["evaluate_contraction"] += te.get();
 
   auto &[term, coefficient] = result;
-  const scalar_t initial_coefficient = coefficient;
   coefficient *= term.canonicalize();
   if (prints(PrintLevel::Summary)) {
-    std::cout << "\n    term: " << Term(initial_coefficient * coefficient, term)
-              << std::endl;
+    std::cout << "\n    term: " << Term(coefficient, term) << std::endl;
   }
   return result;
 }
