@@ -108,11 +108,6 @@ void SymbolicTerm::sort_tensors() {
   std::sort(tensors_.begin(), tensors_.end());
 }
 
-/// Return true if vec contains index
-static bool contains(const std::vector<Index> &vec, const Index &index) {
-  return std::find(vec.begin(), vec.end(), index) != vec.end();
-}
-
 /// Return true if a product of operators that is not normal ordered can be
 /// reordered without generating contractions. This is not possible if an
 /// annihilation operator precedes a creation operator that acts on the same

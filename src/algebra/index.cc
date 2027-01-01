@@ -93,8 +93,7 @@ index_map_t remap(const std::vector<Index> &idx_vec1,
   for (const Index &idx : idx_vec2) {
     int space = idx.space();
     int index = idx.pos();
-    if (std::find(space_count[space].begin(), space_count[space].end(),
-                  index) != space_count[space].end()) {
+    if (contains(space_count[space], index)) {
       // if the index is already in A create a new index
       int last_index = space_count[space].back();
       result[idx] = Index(space, last_index + 1);

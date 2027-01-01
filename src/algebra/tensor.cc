@@ -151,8 +151,7 @@ std::string Tensor::latex() const {
                                  "lambda", "mu",   "nu",    "xi",    "omicron",
                                  "pi",     "rho",  "sigma", "tau",   "upsilon",
                                  "phi",    "chi",  "psi",   "omega"};
-  bool is_greek_symbol =
-      (std::find(greek.begin(), greek.end(), symbol) != greek.end());
+  bool is_greek_symbol = contains(greek, symbol);
   std::string prefix = is_greek_symbol ? "{\\" : "{";
   std::string subscript =
       is_greek_symbol

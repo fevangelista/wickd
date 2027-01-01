@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <numeric>
@@ -20,6 +21,13 @@ std::vector<std::string> split_indices(const std::string &s);
 /// Parse a product of operators written as, e.g., "v+ v+ o o". Returns the
 /// label of the space of each operator, and true if it is a creation operator
 std::vector<std::pair<char, bool>> parse_operators(const std::string &s);
+
+/// Return true if a container contains a value
+template <class Container, class T>
+bool contains(const Container &container, const T &value) {
+  return std::find(container.begin(), container.end(), value) !=
+         container.end();
+}
 
 template <class T> std::vector<T> iota_vector(size_t size, T value = T(0)) {
   std::vector<T> v(size);

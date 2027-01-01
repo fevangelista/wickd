@@ -65,8 +65,7 @@ std::string get_unique_index(const std::string &s,
   if (index_map.count(s) == 0) {
     // a character
     if (s.size() == 1) {
-      if (std::find(unused_indices.begin(), unused_indices.end(), s) !=
-          unused_indices.end()) {
+      if (contains(unused_indices, s)) {
         // if this character is unused, use it
         index_map[s] = s;
       } else {
