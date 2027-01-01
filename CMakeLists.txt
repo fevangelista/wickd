@@ -37,6 +37,10 @@ find_package(Python 3.10
 # Import nanobind through CMake's find_package mechanism
 find_package(nanobind CONFIG REQUIRED)
 
+# Needed for std::thread
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
 # Look for the Boost libraries
 cmake_policy(SET CMP0167 NEW)
 find_package(Boost)
@@ -103,6 +107,7 @@ nanobind_add_module(
 )
 
 target_include_directories(_wickd PRIVATE src src/algebra src/diagrams)
+target_link_libraries(_wickd PRIVATE Threads::Threads)
 
 # Install directive for scikit-build-core
 install(TARGETS _wickd LIBRARY DESTINATION wickd)
