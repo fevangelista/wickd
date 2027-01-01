@@ -1,4 +1,5 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -8,10 +9,9 @@
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
-/// Export the Indexclass
+/// Export the SymbolicTerm and Term classes
 void export_SymbolicTerm(nb::module_ &m) {
   nb::class_<SymbolicTerm>(m, "SymbolicTerm")
-
       .def(nb::init<>())
       .def("__repr__", &SymbolicTerm::str)
       .def("__str__", &SymbolicTerm::str)
@@ -20,20 +20,14 @@ void export_SymbolicTerm(nb::module_ &m) {
                       &SymbolicTerm::add))
       .def("add", nb::overload_cast<const SQOperator &>(&SymbolicTerm::add))
       .def("add", nb::overload_cast<const Tensor &>(&SymbolicTerm::add))
-      .def("set", nb::overload_cast<const std::vector<SQOperator> &>(
-                      &SymbolicTerm::set))
+      .def("set", &SymbolicTerm::set)
       .def("normal_ordered", &SymbolicTerm::normal_ordered)
       .def("set_normal_ordered", &SymbolicTerm::set_normal_ordered)
       .def("ops", &SymbolicTerm::ops)
       .def("tensors", &SymbolicTerm::tensors)
-      .def(
-          "__eq__",
-          [](const SymbolicTerm &l, const SymbolicTerm &r) { return l == r; },
-          nb::is_operator())
-      .def("__hash__",
-           [](const SymbolicTerm &t) { return hash_utils::hash_first(t); })
-      .def("__lt__",
-           [](const SymbolicTerm &l, const SymbolicTerm &r) { return l < r; })
+      .def(nb::self == nb::self)
+      .def("__hash__", &hash_utils::hash_first<SymbolicTerm>)
+      .def(nb::self < nb::self)
       .def("nops", &SymbolicTerm::nops)
       .def("adjoint", &SymbolicTerm::adjoint)
       .def("is_vacuum_normal_ordered", &SymbolicTerm::is_vacuum_normal_ordered)
@@ -46,7 +40,7 @@ void export_SymbolicTerm(nb::module_ &m) {
 
   nb::class_<Term>(m, "Term")
       .def(nb::init<>())
-      .def(nb::init<const SymbolicTerm>())
+      .def(nb::init<const SymbolicTerm &>())
       .def("__repr__", &Term::str)
       .def("__str__", &Term::str)
       .def("latex", &Term::latex)
