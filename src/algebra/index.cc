@@ -44,11 +44,14 @@ scalar_t canonicalize_indices(std::vector<Index> &indices, bool reversed) {
   } else {
     std::sort(idx_pos.begin(), idx_pos.end());
   }
+  // only the permutations of fermionic indices contribute to the sign
   std::vector<int> perm;
   indices.clear();
   for (const auto &[idx, pos] : idx_pos) {
     indices.push_back(idx);
-    perm.push_back(pos);
+    if (orbital_subspaces->field_type(idx.space()) == FieldType::Fermion) {
+      perm.push_back(pos);
+    }
   }
   return permutation_sign(perm);
 }
