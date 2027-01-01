@@ -50,6 +50,10 @@ private:
     if (const auto it = letters_.find(index); it != letters_.end()) {
       return it->second;
     }
+    if (available_.empty()) {
+      throw std::runtime_error("Equation::compile() - einsum supports at most "
+                               "52 different indices");
+    }
     const std::string label = index.latex();
     const bool use_label = label.size() == 1 and available_.contains(label);
     const char letter = use_label ? label[0] : available_[0];

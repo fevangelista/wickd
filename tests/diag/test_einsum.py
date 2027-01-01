@@ -133,6 +133,8 @@ def test_compile_einsum_letters():
     (eq,) = w.expression(f"t^{{{upper}}}_{{{lower}}}").to_manybody_equation("E")["|"]
     with pytest.raises(ValueError, match="52"):
         w.compile_einsum(eq)
+    with pytest.raises(RuntimeError, match="52"):
+        eq.compile("einsum")
 
 
 def test_equation_latex():
