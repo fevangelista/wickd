@@ -1,7 +1,5 @@
 #include <stdexcept>
 
-#include <fmt/core.h>
-
 #include "sqoperator.h"
 
 bool SQOperator::normal_ordered_less(SQOperator const &other) const {
@@ -21,13 +19,17 @@ bool SQOperator::normal_ordered_less(SQOperator const &other) const {
 }
 
 std::string SQOperator::str() const {
-  return fmt::format("{}{}({})", op_symbol(), is_creation() ? '+' : '-',
-                     index().str());
+  std::string s = op_symbol();
+  s += (is_creation() ? "+" : "-");
+  s += "(" + index().str() + ")";
+  return s;
 }
 
 std::string SQOperator::latex() const {
-  return fmt::format("\\hat{{{}}}{}{{{}}}", op_symbol(),
-                     is_creation() ? '^' : '_', index().latex());
+  std::string s("\\hat{" + op_symbol() + "}");
+  s += (is_creation() ? "^" : "_");
+  s += "{" + index().latex() + "}";
+  return s;
 }
 
 SQOperator SQOperator::adjoint() const {

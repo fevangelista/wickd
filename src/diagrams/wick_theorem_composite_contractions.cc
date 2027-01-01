@@ -1,8 +1,7 @@
 #include <algorithm>
+#include <iomanip>
 #include <iostream>
 #include <ranges>
-
-#include <fmt/core.h> // for fmt::format
 
 #include "wick_theorem.h"
 
@@ -108,10 +107,10 @@ void WickTheorem::process_contraction(
     for (const auto &free_graph_matrix : free_graph_matrix_vec) {
       free_ops += free_graph_matrix;
     }
-    std::cout << fmt::format("\n  {:5d}    {:3d}    ", contractions_.size(),
-                             free_rank);
+    std::cout << "\n  " << std::setw(5) << contractions_.size() << "    "
+              << std::setw(3) << free_rank << "    ";
     for (int c : solution) {
-      std::cout << fmt::format(" {:3d}", c);
+      std::cout << " " << std::setw(3) << c;
     }
     const int k = solution.size();
     std::cout << std::string(std::max(24 - 4 * k, 2), ' ') << free_ops;

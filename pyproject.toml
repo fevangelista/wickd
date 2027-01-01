@@ -66,6 +66,6 @@ archs = ["auto", "auto32"]
 # The wheels work with this and all the newer versions of macOS. For this
 # reason, the code cannot use the parts of the C++23 standard library that are
 # implemented in the operating system, like std::format and std::print, which
-# require macOS 13.3 or newer. Use the {fmt} library instead
+# require macOS 13.3 or newer
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.0"

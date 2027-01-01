@@ -128,7 +128,6 @@ nanobind_add_module(
 
 target_include_directories(_wickd PRIVATE src)
 target_link_libraries(_wickd PRIVATE Threads::Threads)
-target_compile_definitions(_wickd PRIVATE FMT_HEADER_ONLY)
 
 # Install directive for scikit-build-core
 install(TARGETS _wickd LIBRARY DESTINATION wickd)

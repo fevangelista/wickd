@@ -3,7 +3,6 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 /// Type of orbital space
@@ -68,9 +67,7 @@ public:
   }
 
   /// @return the symbol of an operator corresponding to this space
-  std::string_view op_symbol(int pos) const {
-    return is_fermionic(pos) ? "a" : "b";
-  }
+  std::string op_symbol(int pos) const { return is_fermionic(pos) ? "a" : "b"; }
 
   /// The indices of an orbital space
   const std::vector<std::string> &indices(int pos) const {
@@ -102,7 +99,7 @@ private:
 extern const std::shared_ptr<OrbitalSpaceInfo> orbital_subspaces;
 
 /// Used to convert a string (e.g., "unoccupied") to a SpaceType
-SpaceType string_to_space_type(std::string_view str);
+SpaceType string_to_space_type(const std::string &str);
 
 /// Used to convert a string (e.g., "fermion") to a FieldType
-FieldType string_to_field_type(std::string_view str);
+FieldType string_to_field_type(const std::string &str);

@@ -3,8 +3,6 @@
 #include <iostream>
 #include <map>
 
-#include <fmt/core.h> // for fmt::format
-
 #include "wick_theorem_helpers.h"
 
 using namespace std;
@@ -72,14 +70,15 @@ void print_contraction(const std::vector<Tensor> &tensors,
   // 3. Show the operator index
   std::cout << "  indices ";
   for (const auto &sqop : sqops) {
-    std::cout << fmt::format("{:3s}", sqop.index().str());
+    std::cout << std::left << std::setw(3) << sqop.index().str();
   }
+  std::cout << std::right;
   std::cout << endl;
 
   // 3. Show the permutation of the operators
   std::cout << "  order  ";
   for (int order : sign_order) {
-    std::cout << fmt::format("{:3d}", order);
+    std::cout << std::setw(3) << order;
   }
   std::cout << "\n" << endl;
 

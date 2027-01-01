@@ -1,7 +1,6 @@
 #include <algorithm>
+#include <iomanip>
 #include <iostream>
-
-#include <fmt/core.h> // for fmt::format
 
 #include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
@@ -116,7 +115,8 @@ void WickTheorem::add_elementary_contraction(
     const ElementaryContraction &contraction) {
   elementary_contractions_.push_back(contraction);
   if (prints(PrintLevel::Summary)) {
-    std::cout << fmt::format("\n    {:5d}:", elementary_contractions_.size());
+    std::cout << "\n    " << std::setw(5) << elementary_contractions_.size()
+              << ":";
     print_elements(contraction, " ");
   }
 }

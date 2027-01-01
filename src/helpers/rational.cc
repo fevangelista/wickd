@@ -1,14 +1,14 @@
 #include <cstdlib>
+#include <iomanip>
 #include <limits>
 #include <numeric>
 #include <regex>
+#include <sstream>
 #include <stdexcept>
 
 #if USE_BOOST_1024_INT
 #include "boost/lexical_cast.hpp"
 #endif
-
-#include <fmt/core.h> // for fmt::format
 
 #include "rational.h"
 
@@ -95,8 +95,21 @@ std::string rational::to_decimal(int decimals) const {
     power_of_ten *= 10;
   }
   const bool is_exact = power_of_ten % denominator_ == 0;
-  return is_exact ? fmt::format("{:.{}f}", to_double(), decimals)
-                  : fmt::format("{}", to_double());
+  if (is_exact) {
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(decimals) << to_double();
+    return ss.str();
+  }
+  // use the smallest number of digits that gives back the same double
+  std::string s;
+  double value = 0;
+  for (int digits = 15; digits <= 17 and value != to_double(); ++digits) {
+    std::stringstream ss;
+    ss << std::setprecision(digits) << to_double();
+    s = ss.str();
+    ss >> value;
+  }
+  return s;
 }
 
 rational operator-(rational rhs) {
@@ -156,8 +169,8 @@ std::string rational::latex(bool first) const {
     if (numerator_ < 0) {
       magnitude = -magnitude;
     }
-    return fmt::format("{}\\frac{{{}}}{{{}}}", numerator_ < 0 ? '-' : '+',
-                       to_string(magnitude), to_string(denominator_));
+    return std::string(numerator_ < 0 ? "-" : "+") + "\\frac{" +
+           to_string(magnitude) + "}{" + to_string(denominator_) + "}";
   }
   if (numerator_ == 1) {
     return "+";

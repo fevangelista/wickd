@@ -5,8 +5,6 @@
 #include <stdexcept>
 #include <string_view>
 
-#include <fmt/core.h>
-
 #include "helpers/helpers.h"
 #include "tensor.h"
 
@@ -60,13 +58,13 @@ std::string Tensor::str() const {
   if (symmetry_ != SymmetryType::Antisymmetric or is_complex_conjugate_) {
     // one letter for each value of SymmetryType
     constexpr std::string_view symmetry_letters = "SAN";
-    modifier =
-        fmt::format("[{}{}]", symmetry_letters[std::to_underlying(symmetry_)],
-                    is_complex_conjugate_ ? ",*" : "");
+    modifier = std::string("[") +
+               symmetry_letters[std::to_underlying(symmetry_)] +
+               (is_complex_conjugate_ ? ",*]" : "]");
   }
   const auto upper = join(upper_ | std::views::transform(&Index::str));
   const auto lower = join(lower_ | std::views::transform(&Index::str));
-  return fmt::format("{}^{{{}}}_{{{}}}{}", label_, upper, lower, modifier);
+  return label_ + "^{" + upper + "}_{" + lower + "}" + modifier;
 }
 
 std::string Tensor::latex() const {
@@ -86,12 +84,12 @@ std::string Tensor::latex() const {
     if (contains(greek, symbol)) {
       symbol.insert(0, "\\");
     } else if (sm[2].matched) {
-      symbol += fmt::format("_{{{}}}", sm[2].str());
+      symbol += "_{" + sm[2].str() + "}";
     }
   }
   const auto upper = join(upper_ | std::views::transform(&Index::latex), " ");
   const auto lower = join(lower_ | std::views::transform(&Index::latex), " ");
-  return fmt::format("{{{}}}^{{{}}}_{{{}}}", symbol, upper, lower);
+  return "{" + symbol + "}^{" + upper + "}_{" + lower + "}";
 }
 
 std::ostream &operator<<(std::ostream &os, const Tensor &tensor) {

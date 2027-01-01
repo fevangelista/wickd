@@ -1,7 +1,5 @@
 #include <stdexcept>
 
-#include <fmt/core.h> // for fmt::format
-
 #include "equation.h"
 #include "expression.h"
 #include "helpers/helpers.h"
@@ -14,7 +12,7 @@ Expression Equation::rhs_expression() const {
 }
 
 std::string Equation::str() const {
-  return fmt::format("{} += {} {}", lhs_.str(), factor_.str(), rhs_.str());
+  return lhs_.str() + " += " + factor_.str() + " " + rhs_.str();
 }
 
 std::string Equation::latex() const {
@@ -110,9 +108,9 @@ std::string Equation::compile(const std::string &format) const {
   }
   args_vec.push_back("optimize=\"optimal\"");
 
-  return fmt::format("{}{} += {} * np.einsum({})", lhs_tensor.label(),
-                     space_labels(lhs_tensor), rhs_factor().to_decimal(9),
-                     join(args_vec));
+  return lhs_tensor.label() + space_labels(lhs_tensor) +
+         " += " + rhs_factor().to_decimal(9) + " * np.einsum(" +
+         join(args_vec) + ")";
 }
 
 std::ostream &operator<<(std::ostream &os, const Equation &eterm) {

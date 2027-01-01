@@ -11,8 +11,6 @@
 #include "helpers/orbital_space.h"
 #include "helpers/timer.hpp"
 
-#include <fmt/core.h> // for fmt::format
-
 #include "wick_theorem.h"
 #include "wick_theorem_helpers.h"
 

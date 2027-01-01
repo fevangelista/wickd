@@ -4,8 +4,6 @@
 #include <stdexcept>
 #include <utility>
 
-#include <fmt/core.h> // for fmt::format
-
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
 
@@ -64,21 +62,22 @@ std::string Expression::str() const {
 
 std::string Expression::repr() const {
   // one name for each value of SymmetryType
-  constexpr std::array<std::string_view, 3> symmetry_names{
-      "Symmetric", "Antisymmetric", "Nonsymmetric"};
-
+  const std::array<std::string, 3> sym_name{"Symmetric", "Antisymmetric",
+                                            "Nonsymmetric"};
   std::string result;
-  for (const auto &[symterm, c] : sorted_terms()) {
-    result += fmt::format("coeff: {}\n  normal_ordered: {}\n", c.repr(),
-                          symterm.normal_ordered());
-    for (const auto &tensor : symterm.tensors()) {
-      result += fmt::format(
-          "  tensor: {}\n    symmetry: {}\n    is_complex_conjugate: {}\n",
-          tensor.str(), symmetry_names[std::to_underlying(tensor.symmetry())],
-          tensor.is_complex_conjugate());
+  for (const auto &[sterm, coeff] : sorted_terms()) {
+    result += "coeff: " + coeff.repr() + "\n";
+    result += "  normal_ordered: " +
+              std::string(sterm.normal_ordered() ? "true" : "false") + "\n";
+    for (const auto &t : sterm.tensors()) {
+      result += "  tensor: " + t.str() + "\n";
+      result +=
+          "    symmetry: " + sym_name[std::to_underlying(t.symmetry())] + "\n";
+      result += "    is_complex_conjugate: " +
+                std::string(t.is_complex_conjugate() ? "true" : "false") + "\n";
     }
-    for (const auto &op : symterm.ops()) {
-      result += fmt::format("  op: {}\n", op.str());
+    for (const auto &op : sterm.ops()) {
+      result += "  op: " + op.str() + "\n";
     }
   }
   return result;

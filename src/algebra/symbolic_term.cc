@@ -3,8 +3,6 @@
 #include <ranges>
 #include <stdexcept>
 
-#include <fmt/core.h>
-
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
 #include "symbolic_term.h"
@@ -200,9 +198,9 @@ std::string SymbolicTerm::latex() const {
     if (normal_ordered())
       str_vec.push_back("\\{");
     // operators with different symbols cannot be combined
-    const auto symbol = operators_[0].op_symbol();
+    const std::string symbol = operators_[0].op_symbol();
     const bool has_one_symbol =
-        std::ranges::all_of(operators_, [symbol](const SQOperator &op) {
+        std::ranges::all_of(operators_, [&symbol](const SQOperator &op) {
           return op.op_symbol() == symbol;
         });
     if (is_creation_then_annihilation() and has_one_symbol) {
@@ -217,9 +215,9 @@ std::string SymbolicTerm::latex() const {
       }
       // reverse the order of the annihilation operators
       std::ranges::reverse(str_vec_ann);
-      str_vec.push_back(fmt::format("\\hat{{{}}}^{{{}}}_{{{}}}", symbol,
-                                    join(str_vec_cre, " "),
-                                    join(str_vec_ann, " ")));
+      std::string op_str = "\\hat{" + symbol + "}^{" + join(str_vec_cre, " ") +
+                           "}_{" + join(str_vec_ann, " ") + "}";
+      str_vec.push_back(op_str);
     } else {
       for (const auto &op : operators_) {
         str_vec.push_back(op.latex());

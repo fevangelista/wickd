@@ -2,8 +2,6 @@
 #include <numeric>
 #include <stdexcept>
 
-#include <fmt/core.h> // for fmt::format
-
 #include "graph_matrix.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
@@ -12,13 +10,13 @@ GraphMatrix::GraphMatrix(const std::vector<int> &cre,
                          const std::vector<int> &ann) {
   const std::size_t num_spaces = orbital_subspaces->num_spaces();
   if (cre.size() != num_spaces or ann.size() != num_spaces) {
-    throw std::runtime_error(fmt::format(
-        "GraphMatrix: the number of creation and annihilation operators must "
-        "be given for each of the {} orbital spaces",
-        num_spaces));
+    throw std::runtime_error("GraphMatrix: the number of creation and "
+                             "annihilation operators must be given for each of "
+                             "the " +
+                             std::to_string(num_spaces) + " orbital spaces");
   }
-  for (auto s = 0uz; s < num_spaces; ++s) {
-    elements_[s] = {cre[s], ann[s]};
+  for (std::size_t i = 0; i < num_spaces; i++) {
+    elements_[i] = std::make_pair(cre[i], ann[i]);
   }
 }
 
@@ -88,7 +86,8 @@ std::string to_string(const std::vector<GraphMatrix> &elements_vec) {
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
     std::string line;
     for (const auto &graph_matrix : elements_vec) {
-      line += fmt::format("{} {}   ", graph_matrix.cre(s), graph_matrix.ann(s));
+      line += std::to_string(graph_matrix.cre(s)) + " " +
+              std::to_string(graph_matrix.ann(s)) + "   ";
     }
     lines.push_back(line);
   }

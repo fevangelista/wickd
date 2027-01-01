@@ -53,7 +53,7 @@ public:
   }
 
   /// @return the symbol of the operator
-  std::string_view op_symbol() const {
+  std::string op_symbol() const {
     return orbital_subspaces->op_symbol(space());
   }
 
