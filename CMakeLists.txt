@@ -9,6 +9,24 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # the scan requires clang-scan-deps, which is often not installed
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+# Stop with a clear message if the C++ library is too old
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles([[
+  #include <ranges>
+  #include <vector>
+  int main() {
+    std::vector<int> v;
+    for (auto [a, b] : std::views::zip(v, v)) {
+      return a + b;
+    }
+  }
+]] WICKD_HAS_VIEWS_ZIP)
+if(NOT WICKD_HAS_VIEWS_ZIP)
+  message(FATAL_ERROR
+    "Wick&d requires a compiler that supports C++23, like GCC 13, Clang 18, or "
+    "Xcode 16. To use a different compiler, set the environment variable CXX.")
+endif()
+
 if(NOT SKBUILD)
   message(WARNING "\
   This CMake file is meant to be executed using 'scikit-build'. Running
