@@ -16,9 +16,11 @@ std::vector<std::pair<int, int>> Tensor::signature() const {
   std::vector<std::pair<int, int>> result(orbital_subspaces->num_spaces(),
                                           std::pair(0, 0));
   for (const Index &idx : upper_) {
+    orbital_subspaces->check_space(idx.space());
     result[idx.space()].first += 1;
   }
   for (const Index &idx : lower_) {
+    orbital_subspaces->check_space(idx.space());
     result[idx.space()].second += 1;
   }
   return result;

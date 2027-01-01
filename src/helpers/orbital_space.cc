@@ -1,4 +1,6 @@
 #include <iostream>
+#include <set>
+#include <stdexcept>
 
 #include "../wickd-def.h"
 #include "helpers.h"
@@ -66,7 +68,7 @@ FieldType string_to_field_type(const std::string &str) {
   }
   throw std::runtime_error(
       "\nstring_to_field_type() - called with an invalid string (" + str + ")" +
-      "\nValid options are: [fermion]");
+      "\nValid options are: [fermion,boson]");
   return FieldType::Fermion;
 }
 
@@ -88,23 +90,32 @@ void OrbitalSpaceInfo::add_space(char label, FieldType field_type,
                              "\" is already defined. Use another label.");
   }
 
-  size_t pos = space_info_.size();
-  label_to_pos_[label] = pos;
-  for (auto &index : indices) {
-    if (indices_to_pos_.count(index)) {
+  if (field_type == FieldType::Boson and space_type == SpaceType::Occupied) {
+    throw std::runtime_error("add_space: A bosonic space cannot be occupied. "
+                             "Use an unoccupied or a general space.");
+  }
+
+  // check all the arguments before modifying any member of this object
+  std::set<std::string> new_indices;
+  for (const auto &index : indices) {
+    if (indices_to_pos_.count(index) or not new_indices.insert(index).second) {
       throw std::runtime_error(
           "add_space: Index \"" + index +
           "\" is already assigned to another space. Use another index.");
-    } else {
-      indices_to_pos_[index] = pos;
     }
   }
   std::vector<int> elementary_spaces_int;
   for (char e : elementary_spaces) {
     elementary_spaces_int.push_back(label_to_space(e));
   }
+
+  const auto pos = num_spaces();
   space_info_.push_back(OrbitalSpace(label, field_type, space_type, indices,
                                      elementary_spaces_int));
+  label_to_pos_[label] = pos;
+  for (const auto &index : indices) {
+    indices_to_pos_[index] = pos;
+  }
 }
 
 std::string OrbitalSpaceInfo::str() const {
@@ -126,7 +137,21 @@ std::map<std::string, std::vector<std::string>> OrbitalSpaceInfo::to_dict() cons
   return d;
 }
 
-char OrbitalSpaceInfo::label(int pos) const { return space_info_[pos].label(); }
+void OrbitalSpaceInfo::check_space(int pos) const {
+  if (pos < 0 or pos >= static_cast<int>(space_info_.size())) {
+    throw std::out_of_range(
+        "The orbital space number " + std::to_string(pos) +
+        " is not defined. Objects created before a call to reset_space() can "
+        "be used only after the same spaces are added again.");
+  }
+}
+
+const OrbitalSpace &OrbitalSpaceInfo::space(int pos) const {
+  check_space(pos);
+  return space_info_[pos];
+}
+
+char OrbitalSpaceInfo::label(int pos) const { return space(pos).label(); }
 
 const std::string OrbitalSpaceInfo::index_label(int pos, int idx) const {
   const std::vector<std::string> &index_labels = indices(pos);
@@ -137,11 +162,11 @@ const std::string OrbitalSpaceInfo::index_label(int pos, int idx) const {
 }
 
 SpaceType OrbitalSpaceInfo::space_type(int pos) const {
-  return space_info_[pos].space_type();
+  return space(pos).space_type();
 }
 
 FieldType OrbitalSpaceInfo::field_type(int pos) const {
-  return space_info_[pos].field_type();
+  return space(pos).field_type();
 }
 
 const std::string &OrbitalSpaceInfo::op_symbol(int pos) const {
@@ -149,7 +174,7 @@ const std::string &OrbitalSpaceInfo::op_symbol(int pos) const {
 }
 
 const std::vector<std::string> &OrbitalSpaceInfo::indices(int pos) const {
-  return space_info_[pos].indices();
+  return space(pos).indices();
 }
 
 int OrbitalSpaceInfo::label_to_space(char label) const {
