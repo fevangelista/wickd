@@ -1,8 +1,6 @@
+#include <iomanip>
 #include <iostream>
 #include <vector>
-
-#define FMT_HEADER_ONLY
-#include <fmt/core.h> // for fmt::format
 
 #include "contraction.h"
 #include "graph_matrix.h"
@@ -93,9 +91,9 @@ void WickTheorem::process_contraction(
         PrintLevel::Summary, GraphMatrix free_ops;
         for (const auto &free_graph_matrix
              : free_graph_matrix_vec) { free_ops += free_graph_matrix; };
-        cout << fmt::format("\n  {:5d}    {:3d}    ", ncontractions_,
-                            free_rank);
-        for (int i = 0; i < k; ++i) { cout << fmt::format(" {:3d}", a[i]); };
+        cout << "\n  " << std::setw(5) << ncontractions_ << "    "
+             << std::setw(3) << free_rank << "    ";
+        for (int i = 0; i < k; ++i) { cout << " " << std::setw(3) << a[i]; };
         cout << std::string(std::max(24 - 4 * k, 2), ' ') << free_ops;)
   }
 }
