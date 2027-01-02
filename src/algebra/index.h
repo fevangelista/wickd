@@ -11,6 +11,7 @@
 #include "helpers/combinatorics.h"
 #include "helpers/hash_utils.hpp"
 #include "helpers/orbital_space.h"
+#include "wickd-def.h"
 
 /**
  * @brief A class to represent orbital indices.
