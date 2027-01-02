@@ -41,7 +41,19 @@ std::string Term::str() const {
 }
 
 std::string Term::latex() const {
-  return coefficient_.latex(true) + " " + SymbolicTerm::latex();
+  return term_latex(coefficient_, *this, true);
+}
+
+std::string term_latex(const scalar_t &factor, const SymbolicTerm &term,
+                       bool first) {
+  std::string factor_str = factor.latex(first);
+  const std::string term_str = term.latex();
+  // the factors 1 and -1 are written as a sign, so add the number if there is
+  // nothing to multiply
+  if (term_str.empty() and (factor_str == "+" or factor_str == "-")) {
+    factor_str += "1";
+  }
+  return factor_str + " " + term_str;
 }
 
 std::ostream &operator<<(std::ostream &os, const Term &term) {
