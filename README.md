@@ -64,6 +64,7 @@ pip install --no-build-isolation -ve .
 ## Requirements
 
 - Python ≥ 3.10
+- To compile Wick&d from source, a C++23 compiler: GCC ≥ 13, Clang ≥ 18, or Xcode ≥ 16
 - macOS or Linux
 - [Boost](https://www.boost.org/) *(optional)* — enables 1024-bit integer arithmetic for large prefactors; the library builds and runs without it, and raises an `OverflowError` if a prefactor does not fit in 64-bit integers
 
