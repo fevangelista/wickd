@@ -17,7 +17,10 @@ void export_Index(nb::module_ &m) {
       .def("__repr__", &Index::str)
       .def("__str__", &Index::str)
       .def("__lt__", [](const Index &l, const Index &r) { return l < r; })
-      .def("__eq__", [](const Index &l, const Index &r) { return l == r; })
+      .def(
+          "__eq__", [](const Index &l, const Index &r) { return l == r; },
+          nb::is_operator())
+      .def("__hash__", [](const Index &i) { return hash_utils::hash_first(i); })
       .def("latex", &Index::latex)
       .def("compile", &Index::compile);
 

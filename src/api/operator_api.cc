@@ -24,10 +24,14 @@ void export_Operator(nb::module_ &m) {
       .def("num_ops", &Operator::num_ops)
       .def("factor", &Operator::factor)
       .def("adjoint", &Operator::adjoint)
-      .def("__eq__",
-           [](const Operator &l, const Operator &r) { return l == r; })
-      .def("__ne__",
-           [](const Operator &l, const Operator &r) { return l != r; })
+      .def(
+          "__eq__", [](const Operator &l, const Operator &r) { return l == r; },
+          nb::is_operator())
+      .def(
+          "__ne__", [](const Operator &l, const Operator &r) { return l != r; },
+          nb::is_operator())
+      .def("__hash__",
+           [](const Operator &op) { return hash_utils::hash_first(op); })
       .def("__lt__",
            [](const Operator &l, const Operator &r) { return l < r; });
   m.def("diag_operator", &make_diag_operator, "Create a Operator object");
@@ -60,10 +64,12 @@ void export_OperatorExpression(nb::module_ &m) {
              rhs -= lhs;
              return rhs;
            })
-      .def("__eq__",
-           [](const OperatorExpression &rhs, const OperatorExpression &lhs) {
-             return rhs.is_equal(lhs);
-           })
+      .def(
+          "__eq__",
+          [](const OperatorExpression &rhs, const OperatorExpression &lhs) {
+            return rhs.is_equal(lhs);
+          },
+          nb::is_operator())
       .def("__repr__", &OperatorExpression::str)
       .def("__str__", &OperatorExpression::str)
       .def("__matmul__",

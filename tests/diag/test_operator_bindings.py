@@ -97,3 +97,32 @@ def test_equation_eq():
     eqs2 = expr2.to_manybody_equation("T")
     all_eqs2 = [eq for eqs_list in eqs2.values() for eq in eqs_list]
     assert all_eqs[0] == all_eqs2[0]
+
+
+def test_comparison_with_other_types():
+    """Objects can be compared with any other object, and equal objects have
+    the same hash"""
+    setup()
+
+    def objects():
+        expr = w.expression("t^{o0}_{v0} a+(v0) a-(o0)")
+        ((term, _),) = expr
+        hashable = [
+            w.index("o0"),
+            w.cre("o0"),
+            w.tensor("t^{o0}_{v0}", w.sym.anti),
+            term,
+            w.Operator("T1", [0, 1], [1, 0]),
+        ]
+        return hashable, [expr, expr.to_manybody_equation("r")["o|v"][0], w.op("t", ["v+ o"])]
+
+    hashable1, other1 = objects()
+    hashable2, other2 = objects()
+    for a, b in zip(hashable1 + other1, hashable2 + other2):
+        assert a == b
+        assert a != None
+        assert a != "a"
+        assert a not in [None, 1]
+    for a, b in zip(hashable1, hashable2):
+        assert hash(a) == hash(b)
+        assert len({a, b}) == 1
