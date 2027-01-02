@@ -1,5 +1,7 @@
+#include <algorithm>
+
 #include <nanobind/nanobind.h>
-#include <nanobind/stl/map.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
@@ -49,10 +51,15 @@ void export_OperatorExpression(nb::module_ &m) {
       .def("add2", &OperatorExpression::add2)
       .def(
           "terms",
-          [](const OperatorExpression &self) -> decltype(auto) {
-            return self.terms();
+          [](const OperatorExpression &self) {
+            std::vector<std::pair<OperatorProduct, scalar_t>> terms(
+                self.begin(), self.end());
+            std::sort(
+                terms.begin(), terms.end(),
+                [](const auto &a, const auto &b) { return a.first < b.first; });
+            return terms;
           },
-          nb::rv_policy::reference_internal)
+          "Return a list with the products of operators and their coefficients")
       .def("__len__", &OperatorExpression::size)
       .def("__add__",
            [](OperatorExpression rhs, const OperatorExpression &lhs) {
