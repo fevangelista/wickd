@@ -46,6 +46,7 @@ public:
   void reset();
 
   /// Add an elementary space. At most max_orbital_spaces may be registered.
+  /// If this function throws an exception, the spaces are not modified.
   void add_space(char label, FieldType field_type, SpaceType space_type,
                  const std::vector<std::string> &indices,
                  const std::vector<char> &elementary_spaces = {});
@@ -54,6 +55,10 @@ public:
   std::int64_t num_spaces() {
     return static_cast<std::int64_t>(space_info_.size());
   }
+
+  /// Throw an exception if pos is not the index of an orbital space. This is
+  /// the case for objects created before the spaces were reset
+  void check_space(int pos) const;
 
   /// The label of an orbital space
   char label(int pos) const;
@@ -84,6 +89,9 @@ public:
   std::map<std::string, std::vector<std::string>> to_dict() const;
 
 private:
+  /// Return an orbital space after checking that it exists
+  const OrbitalSpace &space(int pos) const;
+
   /// Vector of spaces
   std::vector<OrbitalSpace> space_info_;
 

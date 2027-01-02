@@ -32,9 +32,15 @@ Operator Operator::adjoint() const {
   return Operator(label(), graph_matrix().adjoint());
 }
 
-int Operator::cre(int space) const { return graph_matrix_.cre(space); }
+int Operator::cre(int space) const {
+  orbital_subspaces->check_space(space);
+  return graph_matrix_.cre(space);
+}
 
-int Operator::ann(int space) const { return graph_matrix_.ann(space); }
+int Operator::ann(int space) const {
+  orbital_subspaces->check_space(space);
+  return graph_matrix_.ann(space);
+}
 
 int Operator::num_ops() const { return graph_matrix_.num_ops(); }
 
