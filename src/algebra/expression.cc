@@ -116,7 +116,7 @@ std::string Expression::latex(const std::string &sep) const {
   std::vector<std::string> str_vec;
   bool first = true;
   for (const auto &[term, factor] : sorted_terms) {
-    str_vec.push_back(factor.latex(first) + ' ' + term.latex());
+    str_vec.push_back(term_latex(factor, term, first));
     first = false;
   }
   return join(str_vec, sep);

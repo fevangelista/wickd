@@ -36,6 +36,11 @@ private:
 
 // Helper functions
 
+/// Return a LaTeX representation of a term multiplied by a factor. Set first to
+/// false for a term that follows other terms, so that the sign is always shown
+std::string term_latex(const scalar_t &factor, const SymbolicTerm &term,
+                       bool first);
+
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const Term &term);
 
