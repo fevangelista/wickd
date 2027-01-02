@@ -1,29 +1,18 @@
-#include <iostream>
-#include <iterator>
+#include <cctype>
 #include <sstream>
 #include <stdexcept>
 
 #include "helpers.h"
 
-// trim from start
-inline std::string &ltrim(std::string &s) {
-  s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char c) {
-            return not std::isspace(c);
-          }));
-  return s;
-}
-
-// trim from end
-inline std::string &rtrim(std::string &s) {
-  s.erase(std::find_if(s.rbegin(), s.rend(),
-                       [](unsigned char c) { return not std::isspace(c); })
-              .base(),
-          s.end());
-  return s;
-}
-
 // trim from both ends
-inline std::string &trim(std::string &s) { return ltrim(rtrim(s)); }
+static std::string_view trim(std::string_view s) {
+  constexpr std::string_view spaces = " \t\n\v\f\r";
+  const auto first = s.find_first_not_of(spaces);
+  if (first == std::string_view::npos) {
+    return {};
+  }
+  return s.substr(first, s.find_last_not_of(spaces) - first + 1);
+}
 
 std::vector<std::string> split_indices(const std::string &idx) {
   std::istringstream f(idx);
@@ -31,8 +20,7 @@ std::vector<std::string> split_indices(const std::string &idx) {
   std::vector<std::string> v;
 
   while (std::getline(f, s, ',')) {
-    std::string trimmed = trim(s);
-    v.push_back(trimmed);
+    v.emplace_back(trim(s));
   }
 
   return v;
@@ -42,7 +30,7 @@ std::vector<std::pair<char, bool>> parse_operators(const std::string &s) {
   auto is_creation_symbol = [](char c) { return c == '+' or c == '^'; };
 
   std::vector<std::pair<char, bool>> result;
-  for (size_t i = 0; i < s.size(); ++i) {
+  for (auto i = 0uz; i < s.size(); ++i) {
     if (std::isspace(static_cast<unsigned char>(s[i])) or s[i] == ',') {
       continue;
     }

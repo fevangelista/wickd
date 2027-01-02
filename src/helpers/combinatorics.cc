@@ -26,16 +26,15 @@ rational binomial(int n, int k) {
 int permutation_sign(const std::vector<int> &vec) {
   /// A quadratic algorithm to compute the sign of a permutation
   /// http://math.stackexchange.com/questions/65923/how-does-one-compute-the-sign-of-a-permutation
-  int sign = 0;
-  int n = vec.size();
-  for (int i = 0; i < n; i++) {
-    for (int j = i + 1; j < n; ++j) {
+  int sign = 1;
+  for (auto i = 0uz; i < vec.size(); ++i) {
+    for (auto j = i + 1; j < vec.size(); ++j) {
       if (vec[i] > vec[j]) {
-        sign += 1;
+        sign = -sign;
       }
     }
   }
-  return (sign % 2 == 0) ? 1 : -1;
+  return sign;
 }
 
 std::vector<std::vector<int>> integer_partitions(int n, int maxlen) {
