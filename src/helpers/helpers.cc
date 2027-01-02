@@ -1,12 +1,9 @@
 #include <iostream>
 #include <iterator>
 #include <sstream>
+#include <stdexcept>
 
 #include "helpers.h"
-
-using std::regex;
-using std::sregex_token_iterator;
-using std::string;
 
 std::string join(const std::vector<std::string> &strvec,
                  const std::string &sep) {
@@ -42,35 +39,6 @@ inline std::string &rtrim(std::string &s) {
 // trim from both ends
 inline std::string &trim(std::string &s) { return ltrim(rtrim(s)); }
 
-std::vector<std::string> split(const std::string &s, regex re) {
-  sregex_token_iterator it(s.begin(), s.end(), re, -1);
-  sregex_token_iterator reg_end;
-
-  std::vector<std::string> result;
-  for (; it != reg_end; ++it) {
-    result.push_back(it->str());
-  }
-  return result;
-}
-
-std::vector<std::string> findall(std::string_view s, const std::regex &regex) {
-  std::vector<std::string> result;
-  try {
-    std::cregex_iterator next(s.data(), s.data() + s.size(), regex);
-    std::cregex_iterator end;
-    std::vector<std::string> matches;
-    for (; next != end; ++next) {
-      std::cmatch match = *next;
-      for (size_t k = 1; k < match.size(); ++k) {
-        result.push_back(match[k]);
-      }
-    }
-  } catch (std::regex_error &e) {
-    // Syntax error in the regular expression
-  }
-  return result;
-}
-
 std::vector<std::string> split_indices(const std::string &idx) {
   std::istringstream f(idx);
   std::string s;
@@ -82,4 +50,25 @@ std::vector<std::string> split_indices(const std::string &idx) {
   }
 
   return v;
+}
+
+std::vector<std::pair<char, bool>> parse_operators(const std::string &s) {
+  auto is_creation_symbol = [](char c) { return c == '+' or c == '^'; };
+
+  std::vector<std::pair<char, bool>> result;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (std::isspace(static_cast<unsigned char>(s[i])) or s[i] == ',') {
+      continue;
+    }
+    if (is_creation_symbol(s[i])) {
+      throw std::runtime_error("\nCould not convert the string \"" + s +
+                               "\" to a product of operators. The symbol " +
+                               s[i] + " must follow the label of a space");
+    }
+    const char label = s[i];
+    const bool is_creation = i + 1 < s.size() and is_creation_symbol(s[i + 1]);
+    result.push_back({label, is_creation});
+    i += is_creation;
+  }
+  return result;
 }
