@@ -51,8 +51,8 @@ std::vector<int> num_indices_per_space(const std::vector<Index> &indices) {
   return counter;
 }
 
-int symmetry_factor(const std::vector<Index> &indices) {
-  int result = 1;
+scalar_t symmetry_factor(const std::vector<Index> &indices) {
+  scalar_t result = 1;
   for (int n : num_indices_per_space(indices)) {
     result *= factorial(n);
   }
