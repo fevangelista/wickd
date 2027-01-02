@@ -2,8 +2,6 @@
 
 #include "operator_product.h"
 
-using namespace std;
-
 int OperatorProduct::num_ops() const {
   int r = 0;
   for (const auto &op : elements_) {
@@ -21,20 +19,14 @@ scalar_t OperatorProduct::canonicalize() {
       if (operator_noncommuting_less(elements_[j + 1], elements_[j])) {
         nperm += elements_[j].num_fermionic_ops() *
                  elements_[j + 1].num_fermionic_ops();
-        swap(elements_[j], elements_[j + 1]);
+        std::swap(elements_[j], elements_[j + 1]);
       }
     }
   }
   return nperm % 2 == 0 ? scalar_t(1, 1) : scalar_t(-1, 1);
 }
 
-OperatorProduct operator*(const OperatorProduct &l, const OperatorProduct &r) {
-  OperatorProduct result;
-  for (const auto &e : l) {
-    result.push_back(e);
-  }
-  for (const auto &e : r) {
-    result.push_back(e);
-  }
-  return result;
+OperatorProduct operator*(OperatorProduct lhs, const OperatorProduct &rhs) {
+  lhs *= rhs;
+  return lhs;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "helpers/algebra.hpp"
@@ -9,12 +10,9 @@
 /// A class to represent operators
 class OperatorExpression
     : public Algebra<OperatorExpression, OperatorProduct, scalar_t> {
-  using opexpr_t =
-      Algebra<OperatorExpression, OperatorProduct, scalar_t>::vecspace_t;
-
 public:
   /// Construct an empty sum
-  OperatorExpression();
+  OperatorExpression() = default;
 
   /// Construct sum with a vector of diagrams
   OperatorExpression(const std::vector<OperatorProduct> &vec_vec_dop,
@@ -53,9 +51,6 @@ make_diag_operator_expression(const std::string &label,
 /// Creates a new object with the commutator [A,B]
 OperatorExpression commutator(const OperatorExpression &A,
                               const OperatorExpression &B);
-
-// /// Creates a new object with the exponential exp(A) truncated at a given
-// order OperatorExpression exp(const OperatorExpression &A, int order);
 
 /// Creates a new object with the Baker-Campbell-Hausdorff expansion of the
 /// quantity exp(-B) A exp(B) truncated at a given order n

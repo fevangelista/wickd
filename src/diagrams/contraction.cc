@@ -36,11 +36,8 @@ bool canonical_contraction_less(const ElementaryContraction &lhs,
   for (std::size_t i = 0; i < lhs_operator_order.size(); ++i) {
     const auto &lhs_graph = lhs[lhs_operator_order[i]];
     const auto &rhs_graph = rhs[rhs_operator_order[i]];
-    if (lhs_graph < rhs_graph) {
-      return false;
-    }
-    if (rhs_graph < lhs_graph) {
-      return true;
+    if (const auto order = rhs_graph <=> lhs_graph; order != 0) {
+      return order < 0;
     }
   }
   return false;
@@ -55,8 +52,8 @@ canonical_contraction_order(const CompositeContraction &contractions) {
 
   std::vector<int> operator_order(ordered_contractions[0].size());
   std::iota(operator_order.begin(), operator_order.end(), 0);
-  std::stable_sort(
-      ordered_contractions.begin(), ordered_contractions.end(),
+  std::ranges::stable_sort(
+      ordered_contractions,
       [&](const ElementaryContraction &lhs, const ElementaryContraction &rhs) {
         return canonical_contraction_less(lhs, operator_order, rhs,
                                           operator_order);

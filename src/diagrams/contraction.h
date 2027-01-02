@@ -1,9 +1,7 @@
 #pragma once
 
-#include <string>
 #include <vector>
 
-#include "../wickd-def.h"
 #include "graph_matrix.h"
 #include "helpers/product.hpp"
 
@@ -11,11 +9,7 @@
 class ElementaryContraction : public Product<GraphMatrix> {
 public:
   /// Constructor
-  ElementaryContraction() : Product<GraphMatrix>() {}
-
-  /// Constructor. Set number of creation and annihilation operators
-  ElementaryContraction(const std::vector<GraphMatrix> &graph_matrix)
-      : Product<GraphMatrix>(graph_matrix) {}
+  using Product<GraphMatrix>::Product;
 
   /// The number of second quantization operator contracted
   int num_ops() const;
@@ -25,11 +19,7 @@ public:
 };
 
 /// A class to represent an elementary contraction
-class CompositeContraction : public Product<ElementaryContraction> {
-public:
-  /// Constructor
-  CompositeContraction() : Product<ElementaryContraction>() {}
-};
+class CompositeContraction : public Product<ElementaryContraction> {};
 
 /// Compare two elementary contractions in canonical port-assignment order.
 /// The operator-order vectors map each comparison position to an operator in
