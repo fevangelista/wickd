@@ -352,6 +352,10 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
       dmstruc = SpaceType::General;
     }
 
+    // The sign of a swap of two operators of this contraction
+    const int exchange_sign =
+        orbital_subspaces->field_type(spaces[0]) == FieldType::Fermion ? -1 : 1;
+
     // Pairwise contractions creation-annihilation:
     // ________
     // |      |
@@ -374,10 +378,10 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
       Index cre_index = sqops[pos_cre_sqops[0]].index();
       Index ann_index = sqops[pos_ann_sqops[0]].index();
       pair_contraction_reindex_map[cre_index] = ann_index;
-      unoccupied_sign *= -1; // this factor is to compensate for the fact that
-                             // we order operator in a canonical form in which
-                             // annihilators are to the left of creation
-                             // operators
+      // this factor is to compensate for the fact that we order operators in a
+      // canonical form in which creation operators are to the left of
+      // annihilation operators
+      unoccupied_sign *= exchange_sign;
     }
 
     // 2k-legged contractions (k >= 2) of k creation and k annihilation
@@ -406,10 +410,10 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
           label = "gamma1";
         } else {
           label = "eta1";
-          unoccupied_sign *= -1; // this factor is to compensate for the fact
-                                 // that we order operator in a canonical form
-                                 // in which annihilators are to the left of
-                                 // creation operators
+          // this factor is to compensate for the fact that we order operators
+          // in a canonical form in which creation operators are to the left of
+          // annihilation operators
+          unoccupied_sign *= exchange_sign;
         }
       } else {
         label = "lambda" + std::to_string(rank / 2);
@@ -439,7 +443,14 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
   PRINT(PrintLevel::Basic,
         print_contraction(ops, tensors, bit_map_vec, sqops, sign_order);)
 
-  int sign = unoccupied_sign * permutation_sign(sign_order);
+  // only the permutations of fermionic operators contribute to the sign
+  std::vector<int> fermionic_sign_order;
+  for (std::size_t i = 0; i < sqops.size(); i++) {
+    if (sqops[i].field_type() == FieldType::Fermion) {
+      fermionic_sign_order.push_back(sign_order[i]);
+    }
+  }
+  int sign = unoccupied_sign * permutation_sign(fermionic_sign_order);
 
   PRINT(PrintLevel::All, PRINT_ELEMENTS(sign_order, "\n  positions: "););
 

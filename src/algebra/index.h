@@ -91,7 +91,8 @@ std::ostream &operator<<(std::ostream &os, const Index &idx);
 
 // Special functions
 
-/// Canonicalize a set of indices
+/// Canonicalize a set of indices and return the sign of the permutation. Only
+/// the permutations of fermionic indices contribute to the sign
 scalar_t canonicalize_indices(std::vector<Index> &indices, bool reversed);
 
 /// A function that takes two lists of indices and creates a index map for the

@@ -88,7 +88,8 @@ SQOperator make_sqoperator(const std::string &index, SQOperatorType type);
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const SQOperator &op);
 
-/// Canonicalize a product of operators
+/// Canonicalize a product of operators and return the sign of the permutation.
+/// This function ignores the contractions of the operators that are swapped
 scalar_t canonicalize_sqops(Product<SQOperator> &sqops, bool reversed);
 
 // Hash specialization for SQOperator (pair<SQOperatorType, Index>)
