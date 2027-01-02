@@ -7,7 +7,9 @@
 #include "index.h"
 #include "wickd-def.h"
 
-/// Enums
+/// The symmetry of a tensor with respect to permutations of its upper or lower
+/// indices. An antisymmetric tensor is antisymmetric with respect to fermionic
+/// indices and symmetric with respect to bosonic indices
 enum class SymmetryType { Symmetric, Antisymmetric, Nonsymmetric };
 
 /// This class represents a tensor labeled with orbital indices.

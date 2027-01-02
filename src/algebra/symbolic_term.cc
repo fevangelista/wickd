@@ -402,7 +402,12 @@ std::string SymbolicTerm::latex() const {
   if (nops()) {
     if (normal_ordered())
       str_vec.push_back("\\{");
-    if (is_creation_then_annihilation()) {
+    // operators with different symbols cannot be combined
+    const std::string symbol = operators_[0].op_symbol();
+    const bool has_one_symbol = std::all_of(
+        operators_.begin(), operators_.end(),
+        [&symbol](const SQOperator &op) { return op.op_symbol() == symbol; });
+    if (is_creation_then_annihilation() and has_one_symbol) {
       std::vector<std::string> str_vec_cre;
       std::vector<std::string> str_vec_ann;
       for (const auto &op : operators_) {
@@ -414,8 +419,8 @@ std::string SymbolicTerm::latex() const {
       }
       // reverse the order of the annihilation operators
       std::reverse(str_vec_ann.begin(), str_vec_ann.end());
-      std::string op_str = "\\hat{a}^{" + join(str_vec_cre, " ") + "}_{" +
-                           join(str_vec_ann, " ") + "}";
+      std::string op_str = "\\hat{" + symbol + "}^{" + join(str_vec_cre, " ") +
+                           "}_{" + join(str_vec_ann, " ") + "}";
       str_vec.push_back(op_str);
     } else {
       for (const auto &op : operators_) {

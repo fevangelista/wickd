@@ -41,6 +41,9 @@ public:
   /// graph_matrix
   int num_ops() const;
 
+  /// Return the number of fermionic creation + annihilation operators
+  int num_fermionic_ops() const;
+
   /// Comparison operator used for sorting
   bool operator<(Operator const &other) const;
 
