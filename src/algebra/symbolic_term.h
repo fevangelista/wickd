@@ -78,8 +78,6 @@ public:
   /// Canonicalize this term and return the overall phase factor
   // bool is_connected();
 
-  scalar_t simplify();
-
   /// Sort tensors into a canonical order (does not reindex)
   void sort_tensors();
 
