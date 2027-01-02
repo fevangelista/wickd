@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <numeric>
@@ -28,6 +29,13 @@ template <class T> std::vector<T> iota_vector(size_t size, T value = T(0)) {
   std::vector<T> v(size);
   std::iota(v.begin(), v.end(), value);
   return v;
+}
+
+/// Return true if a container contains a value
+template <class Container, class T>
+bool contains(const Container &container, const T &value) {
+  return std::find(container.begin(), container.end(), value) !=
+         container.end();
 }
 
 /// A range iterator class used to loop over
