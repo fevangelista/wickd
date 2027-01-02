@@ -1,13 +1,7 @@
-#include <algorithm>
-
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
 
-#include "operator.h"
 #include "operator_expression.h"
-
-OperatorExpression::OperatorExpression()
-    : Algebra<OperatorExpression, OperatorProduct, scalar_t>() {}
 
 OperatorExpression::OperatorExpression(
     const std::vector<OperatorProduct> &vec_vec_dop, scalar_t factor) {
@@ -22,32 +16,28 @@ void OperatorExpression::add2(const OperatorExpression &expr, scalar_t factor) {
     *this *= scalar_t(1) + factor;
     return;
   }
-  for (const auto &vec_dop_factor : expr.terms()) {
-    add(vec_dop_factor.first, factor * vec_dop_factor.second);
+  for (const auto &[vec_dop, c] : expr.terms()) {
+    add(vec_dop, factor * c);
   }
 }
 
 void OperatorExpression::canonicalize() {
-  opexpr_t canonical;
-  for (auto [prod, scalar] : terms_) {
+  OperatorExpression canonical;
+  for (const auto &[prod, scalar] : terms_) {
     auto newprod = prod;
     const auto sign = newprod.canonicalize();
-    add_to_map(canonical, newprod, sign * scalar);
+    canonical.add(newprod, sign * scalar);
   }
-  terms_ = canonical;
+  *this = std::move(canonical);
 }
 
 std::string OperatorExpression::str() const {
   // Collect and sort terms for deterministic output
-  std::vector<std::pair<OperatorProduct, scalar_t>> sorted_terms(
-      terms_.begin(), terms_.end());
-  std::sort(sorted_terms.begin(), sorted_terms.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
   std::vector<std::string> str_vec;
-  for (auto &[prod, scalar] : sorted_terms) {
+  for (const auto &[prod, scalar] : sorted_terms()) {
     std::string s;
     s += scalar.str(true);
-    for (auto &dop : prod) {
+    for (const auto &dop : prod) {
       s += ' ' + dop.str();
     }
     str_vec.push_back(s);
@@ -83,7 +73,7 @@ make_diag_operator_expression(const std::string &label,
     if (unique and result.contains({op})) {
       continue;
     }
-    result.add({op}, scalar_t(1, 1));
+    result.add({op});
   }
   return result;
 }

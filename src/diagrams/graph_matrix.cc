@@ -1,14 +1,10 @@
-#include <cassert>
+#include <algorithm>
 #include <numeric>
 #include <stdexcept>
 
 #include "graph_matrix.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
-
-using namespace std;
-
-GraphMatrix::GraphMatrix() {}
 
 GraphMatrix::GraphMatrix(const std::vector<int> &cre,
                          const std::vector<int> &ann) {
@@ -24,28 +20,6 @@ GraphMatrix::GraphMatrix(const std::vector<int> &cre,
   }
 }
 
-const GraphMatrix::graph_matrix_t &GraphMatrix::elements() const {
-  return elements_;
-}
-
-const std::pair<int, int> &GraphMatrix::elements(int space) const {
-  return elements_[space];
-}
-
-int GraphMatrix::cre(int space) const { return elements_[space].first; }
-
-int GraphMatrix::ann(int space) const { return elements_[space].second; }
-
-void GraphMatrix::set_cre(int space, int value) {
-  elements_[space].first = value;
-}
-
-void GraphMatrix::set_ann(int space, int value) {
-  elements_[space].second = value;
-}
-
-int GraphMatrix::num_ops(int space) const { return cre(space) + ann(space); }
-
 int GraphMatrix::num_ops() const {
   int r = 0;
   for (const auto &pair : elements_) {
@@ -54,20 +28,8 @@ int GraphMatrix::num_ops() const {
   return r;
 }
 
-bool GraphMatrix::operator<(GraphMatrix const &other) const {
-  return elements_ < other.elements_;
-}
-
-bool GraphMatrix::operator==(GraphMatrix const &other) const {
-  return elements_ == other.elements_;
-}
-
-bool GraphMatrix::operator!=(GraphMatrix const &other) const {
-  return elements_ != other.elements_;
-}
-
 GraphMatrix &GraphMatrix::operator+=(const GraphMatrix &rhs) {
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
+  for (auto s = 0uz; s < elements_.size(); ++s) {
     elements_[s].first += rhs.elements_[s].first;
     elements_[s].second += rhs.elements_[s].second;
   }
@@ -75,7 +37,7 @@ GraphMatrix &GraphMatrix::operator+=(const GraphMatrix &rhs) {
 }
 
 GraphMatrix &GraphMatrix::operator-=(const GraphMatrix &rhs) {
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
+  for (auto s = 0uz; s < elements_.size(); ++s) {
     elements_[s].first -= rhs.elements_[s].first;
     elements_[s].second -= rhs.elements_[s].second;
   }
@@ -83,37 +45,20 @@ GraphMatrix &GraphMatrix::operator-=(const GraphMatrix &rhs) {
 }
 
 GraphMatrix GraphMatrix::adjoint() const {
-  std::vector<int> cre_v(orbital_subspaces->num_spaces(), 0);
-  std::vector<int> ann_v(orbital_subspaces->num_spaces(), 0);
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    cre_v[s] = ann(s);
-    ann_v[s] = cre(s);
-  }
-  return GraphMatrix(cre_v, ann_v);
+  GraphMatrix result;
+  std::ranges::transform(
+      elements_, result.elements_.begin(),
+      [](const auto &p) { return std::pair(p.second, p.first); });
+  return result;
 }
 
 std::string GraphMatrix::str() const {
-  // std::vector<std::string> cv, av;
-  // for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-  //   cv.push_back(to_string(cre(s)));
-  // }
-  // for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-  //   av.push_back(to_string(ann(s)));
-  // }
-  // return "[" + join(cv, " ") + "|" + join(av, " ") + "]";
-
-  std::vector<std::string> cv, av;
+  std::vector<std::string> cv;
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    for (int i = 0; i < cre(s); ++i) {
-      std::string op_s(1, orbital_subspaces->label(s));
-      cv.push_back(op_s + "+");
-    }
+    cv.insert(cv.end(), cre(s), {orbital_subspaces->label(s), '+'});
   }
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    for (int i = 0; i < ann(s); ++i) {
-      std::string op_s(1, orbital_subspaces->label(s));
-      cv.push_back(op_s);
-    }
+    cv.insert(cv.end(), ann(s), {orbital_subspaces->label(s)});
   }
   return join(cv, " ");
 }
@@ -148,7 +93,7 @@ std::string signature(const GraphMatrix &graph_matrix) {
     str += std::to_string(graph_matrix.cre(s));
   }
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    str += to_string(graph_matrix.ann(s));
+    str += std::to_string(graph_matrix.ann(s));
   }
   return str;
 }
