@@ -328,3 +328,34 @@ def test_wick_theorem_14():
 
     print_comparison(test, ref.canonicalize())
     assert test == ref
+
+
+def test_print(capfd):
+    """The coefficients that are printed are those of the result"""
+    initialize()
+    for single_threaded in (True, False):
+        wt = w.WickTheorem()
+        wt.set_print(w.PrintLevel.summary)
+        wt.set_single_threaded(single_threaded)
+        expr = wt.contract(w.op("t", ["v+ v+ o o"]), 4, 4)
+        assert str(expr) == "1/4 t^{o0,o1}_{v0,v1} a+(v0) a+(v1) a-(o1) a-(o0)"
+        output = capfd.readouterr().out
+        assert f"term: {expr}" in output
+
+
+def test_timers():
+    initialize()
+    for single_threaded in (True, False):
+        wt = w.WickTheorem()
+        wt.set_single_threaded(single_threaded)
+        assert wt.timers() == {}
+        wt.contract(w.op("f", ["o+ v"]) @ w.op("t", ["v+ o"]), 0, 0)
+        timers = wt.timers()
+        assert set(timers) == {
+            "step 1",
+            "step 2",
+            "step 3",
+            "canonicalize_contraction_graph",
+            "evaluate_contraction",
+        }
+        assert all(time >= 0 for time in timers.values())
