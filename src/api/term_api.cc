@@ -41,7 +41,6 @@ void export_SymbolicTerm(nb::module_ &m) {
            &SymbolicTerm::is_labeled_normal_ordered)
       .def("is_creation_then_annihilation",
            &SymbolicTerm::is_creation_then_annihilation)
-      .def("compile", &SymbolicTerm::compile)
       .def("vacuum_normal_order", &SymbolicTerm::vacuum_normal_order,
            "only_same_index_contractions"_a = false);
 

@@ -15,7 +15,6 @@ void export_rational(nb::module_ &m) {
       .def(nb::init<int>())
       .def(nb::init<int, int>())
       .def("latex", &rational::latex)
-      .def("compile", &rational::compile)
       .def("numerator",
            [](const rational &r) {
              return static_cast<long long int>(r.numerator());

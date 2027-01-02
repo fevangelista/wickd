@@ -186,11 +186,6 @@ std::string rational::latex(bool first) const {
   return s;
 }
 
-std::string rational::compile(const std::string &format) const {
-  return std::to_string(static_cast<double>(numerator_) /
-                        static_cast<double>(denominator_));
-}
-
 rational operator+(rational lhs, const rational &rhs) {
   lhs += rhs;
   return lhs;

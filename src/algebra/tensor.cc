@@ -162,19 +162,6 @@ std::string Tensor::latex() const {
          "}_{" + join(str_vec_lower, " ") + "}";
 }
 
-std::string Tensor::compile(const std::string &format) const {
-  std::vector<std::string> str_vec;
-  for (const Index &index : upper_) {
-    str_vec.push_back(index.compile(format));
-  }
-  for (const Index &index : lower_) {
-    str_vec.push_back(index.compile(format));
-  }
-
-  return (str_vec.size() > 0 ? (label_ + "[" + join(str_vec, ",") + "]")
-                             : label_);
-}
-
 std::ostream &operator<<(std::ostream &os, const Tensor &tensor) {
   os << tensor.str();
   return os;
@@ -226,18 +213,3 @@ Tensor make_tensor_from_str(const std::string &s, SymmetryType symmetry) {
   t.set_complex_conjugate(is_conjugate);
   return t;
 }
-
-// std::string Tensor::compile() {
-//  std::vector<std::string> str_vec;
-//  for (Index &index : upper_) {
-//    str_vec.push_back(index.str());
-//  }
-//  for (Index &index : lower_) {
-//    str_vec.push_back(index.str());
-//  }
-//  std::string compile_label = label_;
-//  compile_label[0] = std::toupper(compile_label[0]);
-//  if (str_vec.size() == 0)
-//    return (compile_label);
-//  return (compile_label + "[\"" + join(str_vec, ",") + "\"]");
-//}

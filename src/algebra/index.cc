@@ -25,8 +25,6 @@ std::string Index::latex() const {
   return orbital_subspaces->index_label(space(), pos());
 }
 
-std::string Index::compile(const std::string &format) const { return str(); }
-
 std::ostream &operator<<(std::ostream &os, const Index &idx) {
   os << idx.str();
   return os;

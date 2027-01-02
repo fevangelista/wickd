@@ -34,7 +34,7 @@ public:
   /// Return a LaTeX representation
   std::string latex() const;
 
-  /// Return a compilable representation
+  /// Return a compilable representation. The only valid format is "einsum"
   std::string compile(const std::string &format) const;
 
 private:
