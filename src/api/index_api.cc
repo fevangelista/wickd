@@ -1,4 +1,5 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -17,17 +18,15 @@ void export_Index(nb::module_ &m) {
       .def("pos", &Index::pos)
       .def("__repr__", &Index::str)
       .def("__str__", &Index::str)
-      .def("__lt__", [](const Index &l, const Index &r) { return l < r; })
-      .def(
-          "__eq__", [](const Index &l, const Index &r) { return l == r; },
-          nb::is_operator())
-      .def("__hash__", [](const Index &i) { return hash_utils::hash_first(i); })
+      .def(nb::self < nb::self)
+      .def(nb::self == nb::self)
+      .def("__hash__", &hash_utils::hash_first<Index>)
       .def("latex", &Index::latex);
 
   m.def("index", &make_index_from_str, "index"_a);
   m.def("indices", &make_indices_from_str, "indices"_a);
   m.def("canonicalize_indices", [](std::vector<Index> indices, bool reverse) {
-    scalar_t sign = canonicalize_indices(indices, reverse);
-    return std::make_pair(sign, indices);
+    const scalar_t sign = canonicalize_indices(indices, reverse);
+    return std::pair(sign, indices);
   });
 }
