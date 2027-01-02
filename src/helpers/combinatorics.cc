@@ -1,14 +1,14 @@
 #include "combinatorics.h"
 
-long long int factorial(int n) {
-  long long int result = 1;
+rational factorial(int n) {
+  rational result = 1;
   for (long long int i = 2; i <= n; ++i) {
     result *= i;
   }
   return result;
 }
 
-long long int binomial(int n, int k) {
+rational binomial(int n, int k) {
   if (k > n)
     return 0;
   if (k * 2 > n)
@@ -16,10 +16,9 @@ long long int binomial(int n, int k) {
   if (k == 0)
     return 1;
 
-  long long int result = n;
+  rational result = n;
   for (long long int i = 2; i <= k; ++i) {
-    result *= (n - i + 1);
-    result /= i;
+    result *= rational(n - i + 1, i);
   }
   return result;
 }

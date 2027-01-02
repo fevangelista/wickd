@@ -78,8 +78,15 @@ def test_rational_large_integers():
     assert (r * r) * w.make_rational(str(n**2)) == w.rational(1)
     assert r * r + r * r - r * r == r * r
 
+    # numbers with more than 32 bits, up to the largest one with 64 bits
+    for m in [2**31, 1 - 2**63, 2**63 - 1]:
+        assert w.rational(m).numerator() == m
+        assert w.rational(1, abs(m)).denominator() == abs(m)
+
     if w.use_boost_1024_int():
         assert repr(r * r * r) == f"rational(1,{n**3})"
+        assert (r * r * r).denominator() == n**3
+        assert w.make_rational(str(n**3)) == n**3
         assert w.make_rational("007") == w.rational(7)
     else:
         with pytest.raises(OverflowError):
@@ -88,10 +95,14 @@ def test_rational_large_integers():
             r * r + w.rational(1, 2**31 - 2)
         with pytest.raises(OverflowError):
             w.make_rational("99999999999999999999")
+        # the opposite of this number does not fit in 64 bits
+        with pytest.raises(OverflowError):
+            w.rational(-(2**63))
 
 
 def test_rational_comparison():
     assert w.rational(4, 2) == 2
+    assert not w.rational(4, 2) != 2
     assert w.rational(1, 2) != 1
     assert w.rational(1) != None
     assert w.rational(1) != "1"

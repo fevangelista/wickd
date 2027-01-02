@@ -4,6 +4,7 @@
 #include <nanobind/stl/vector.h>
 
 #include "algebra/tensor.h"
+#include "python_int.h"
 
 namespace nb = nanobind;
 using namespace nanobind::literals;
@@ -33,7 +34,10 @@ void export_Tensor(nb::module_ &m) {
       .def("rank", &Tensor::rank)
       .def("indices", &Tensor::indices)
       .def("signature", &Tensor::signature)
-      .def("symmetry_factor", &Tensor::symmetry_factor)
+      .def("symmetry_factor",
+           [](const Tensor &t) {
+             return to_python_int(t.symmetry_factor().numerator());
+           })
       .def("adjoint", &Tensor::adjoint);
 
   m.def("tensor", &make_tensor, "label"_a, "lower"_a, "upper"_a, "symmetry"_a);
