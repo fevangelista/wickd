@@ -1,7 +1,8 @@
 #pragma once
 
+#include <string>
+
 #include "symbolic_term.h"
-#include <vector>
 
 class Expression;
 
@@ -9,24 +10,25 @@ class Expression;
 class Equation {
 public:
   // ==> Constructor <==
-  Equation(const SymbolicTerm &lhs, const SymbolicTerm &rhs, scalar_t factor);
+  Equation(const SymbolicTerm &lhs, const SymbolicTerm &rhs, scalar_t factor)
+      : lhs_(lhs), rhs_(rhs), factor_(factor) {}
 
   // ==> Class public interface <==
 
   /// Return the symbolic term on the left-hand side of the equation
-  const SymbolicTerm &lhs() const;
+  const SymbolicTerm &lhs() const { return lhs_; }
 
   /// Return the symbolic term on the right-hand side of the equation
-  const SymbolicTerm &rhs() const;
+  const SymbolicTerm &rhs() const { return rhs_; }
 
   /// Return the factor for the left-hand side equation
-  scalar_t rhs_factor() const;
+  const scalar_t &rhs_factor() const { return factor_; }
 
   /// Return the right-hand side of the equation
   Expression rhs_expression() const;
 
   /// Comparison operator
-  bool operator==(Equation const &other) const;
+  bool operator==(const Equation &) const = default;
 
   /// Return a string representation
   std::string str() const;

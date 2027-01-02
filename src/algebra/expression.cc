@@ -1,28 +1,23 @@
 #include <algorithm>
-#include <iostream>
+#include <array>
 #include <regex>
+#include <stdexcept>
+#include <utility>
 
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
 
-#include "equation.h"
 #include "expression.h"
-#include "sqoperator.h"
-#include "tensor.h"
-#include "term.h"
-
-Expression::Expression() : Algebra<Expression, SymbolicTerm, scalar_t>() {}
 
 Expression &Expression::canonicalize() {
-  vecspace_t canonical_terms;
+  Expression canonical_terms;
   for (const auto &[k, v] : terms_) {
     SymbolicTerm term{k};
     scalar_t factor = term.canonicalize();
     factor *= v;
-    add_to_map(canonical_terms, term, factor);
+    canonical_terms.add(term, factor);
   }
-  terms_ = std::move(canonical_terms); // move to avoid copying
+  *this = std::move(canonical_terms); // move to avoid copying
   return *this;
 }
 
@@ -34,88 +29,64 @@ Expression Expression::adjoint() const {
   return expr;
 }
 
-Expression &Expression::reindex(index_map_t &idx_map) {
-  vecspace_t reindexed_terms;
+Expression &Expression::reindex(const index_map_t &idx_map) {
+  Expression reindexed_terms;
   for (const auto &[k, v] : terms_) {
     SymbolicTerm term{k};
     term.reindex(idx_map);
-    add_to_map(reindexed_terms, term, v);
+    reindexed_terms.add(term, v);
   }
-  terms_ = std::move(reindexed_terms);
+  *this = std::move(reindexed_terms);
   return *this;
 }
 
-bool Expression::operator==(const Expression &other) {
-  return terms_ == other.terms_;
-}
-
 std::string Expression::str() const {
-  std::vector<std::pair<SymbolicTerm, scalar_t>> sorted_terms(terms_.begin(),
-                                                              terms_.end());
-  std::sort(sorted_terms.begin(), sorted_terms.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
   std::vector<std::string> str_vec;
-  int n = 0;
-  for (const auto &[symterm, c] : sorted_terms) {
-    std::string symterm_str = symterm.str();
-    std::string factor_str;
-
-    if (symterm_str.size() > 0) {
-      // print an expression that contains a symbolict term
-      if (n == 0) { // don't show the first element sign unless it's negative
-        factor_str += c.str(false);
-      } else {
-        factor_str += c.str(true);
-      }
-      // rational(1,1).str() returns "", so we need to handle the case of
-      // a pure scalar term with no operator
-      if ((factor_str.size() > 0) and (factor_str != "-") and
-          (factor_str != "+")) {
-        factor_str += " ";
-      }
-    } else {
-      // print a pure scalar term
-      if (n == 0) { // don't show the first element sign unless it's negative
-        factor_str += c.str(false);
-      } else {
-        factor_str += c.str(true);
-      }
-      // rational(1,1).str() returns "", so we need to handle theis case
-      if (factor_str.size() == 0) {
-        factor_str = (n == 0) ? "1" : "+1";
-      }
-      // rational(-1,1).str() returns "-", so we need to handle this case
-      if (factor_str == "-") {
-        factor_str = "-1";
-      }
+  for (const auto &[symterm, c] : sorted_terms()) {
+    const std::string symterm_str = symterm.str();
+    // don't show the first element sign unless it's negative
+    std::string factor_str = c.str(not str_vec.empty());
+    // rational(1,1).str() returns "", so we need to handle the case of
+    // a pure scalar term with no operator
+    const bool is_one =
+        factor_str.empty() or factor_str == "+" or factor_str == "-";
+    if (symterm_str.empty() and is_one) {
+      factor_str += "1";
+    } else if (not symterm_str.empty() and not is_one) {
+      factor_str += " ";
     }
-    // if (n == 0) { // don't show the first element sign unless it's negative
-    //   factor_str += c.str(false);
-    // } else {
-    //   factor_str += c.str(true);
-    // }
-    // // rational(1,1).str() returns "", so we need to handle the case of
-    // // a pure scalar term with no operator
-    // if ((factor_str.size() > 1) and (factor_str != "-")) {
-    //   factor_str += " ";
-    // }
-    // if (factor_str.size() + symterm_str.size() == 0) {
-    //   factor_str = (n == 0) ? "1" : "+1";
-    // }
     str_vec.push_back(factor_str + symterm_str);
-    n++;
   }
   return join(str_vec, "\n");
 }
 
+std::string Expression::repr() const {
+  // one name for each value of SymmetryType
+  const std::array<std::string, 3> sym_name{"Symmetric", "Antisymmetric",
+                                            "Nonsymmetric"};
+  std::string result;
+  for (const auto &[sterm, coeff] : sorted_terms()) {
+    result += "coeff: " + coeff.repr() + "\n";
+    result += "  normal_ordered: " +
+              std::string(sterm.normal_ordered() ? "true" : "false") + "\n";
+    for (const auto &t : sterm.tensors()) {
+      result += "  tensor: " + t.str() + "\n";
+      result +=
+          "    symmetry: " + sym_name[std::to_underlying(t.symmetry())] + "\n";
+      result += "    is_complex_conjugate: " +
+                std::string(t.is_complex_conjugate() ? "true" : "false") + "\n";
+    }
+    for (const auto &op : sterm.ops()) {
+      result += "  op: " + op.str() + "\n";
+    }
+  }
+  return result;
+}
+
 std::string Expression::latex(const std::string &sep) const {
-  std::vector<std::pair<SymbolicTerm, scalar_t>> sorted_terms(terms_.begin(),
-                                                              terms_.end());
-  std::sort(sorted_terms.begin(), sorted_terms.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
   std::vector<std::string> str_vec;
   bool first = true;
-  for (const auto &[term, factor] : sorted_terms) {
+  for (const auto &[term, factor] : sorted_terms()) {
     str_vec.push_back(term_latex(factor, term, first));
     first = false;
   }
@@ -125,11 +96,9 @@ std::string Expression::latex(const std::string &sep) const {
 std::map<std::string, std::vector<Equation>>
 Expression::to_manybody_equation(const std::string &label) const {
   std::map<std::string, std::vector<Equation>> result;
-  for (const auto &term_factor : terms_) {
+  for (const auto &[term, factor] : terms_) {
     std::vector<Index> lower;
     std::vector<Index> upper;
-    const SymbolicTerm &term = term_factor.first;
-    scalar_t factor = term_factor.second;
     for (const auto &op : term.ops()) {
       if (op.type() == SQOperatorType::Creation) {
         lower.push_back(op.index());
@@ -150,14 +119,11 @@ Expression::to_manybody_equation(const std::string &label) const {
       signature_str_lower += std::string(l, orbital_subspaces->label(pos));
       pos += 1;
     }
-    reverse(signature_str_lower.begin(), signature_str_lower.end());
+    std::ranges::reverse(signature_str_lower);
     auto signature_str = signature_str_upper + "|" + signature_str_lower;
     lhs.add(lhs_tensor);
 
-    SymbolicTerm rhs;
-    for (const auto &tensor : term.tensors()) {
-      rhs.add(tensor);
-    }
+    SymbolicTerm rhs(false, {}, term.tensors());
     result[signature_str].push_back(Equation(lhs, rhs, factor));
   }
   return result;
@@ -212,7 +178,7 @@ Expression make_operator_expr(const std::string &label,
     for (const auto &a : ann) {
       term.add(SQOperator(SQOperatorType::Annihilation, a));
     }
-    std::reverse(std::begin(ann), std::end(ann));
+    std::ranges::reverse(ann);
     Tensor tensor(label, cre, ann, symmetry);
     term.add(tensor);
     result.add(term, coefficient);

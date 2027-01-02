@@ -1,7 +1,9 @@
 #include <cstdlib>
+#include <iomanip>
 #include <limits>
 #include <numeric>
 #include <regex>
+#include <sstream>
 #include <stdexcept>
 
 #if USE_BOOST_1024_INT
@@ -94,6 +96,29 @@ rational_t rational::denominator() const { return denominator_; }
 
 double rational::to_double() const {
   return static_cast<double>(numerator()) / static_cast<double>(denominator());
+}
+
+std::string rational::to_decimal(int decimals) const {
+  rational_t power_of_ten = 1;
+  for (int i = 0; i < decimals; ++i) {
+    power_of_ten *= 10;
+  }
+  const bool is_exact = power_of_ten % denominator_ == 0;
+  if (is_exact) {
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(decimals) << to_double();
+    return ss.str();
+  }
+  // use the smallest number of digits that gives back the same double
+  std::string s;
+  double value = 0;
+  for (int digits = 15; digits <= 17 and value != to_double(); ++digits) {
+    std::stringstream ss;
+    ss << std::setprecision(digits) << to_double();
+    s = ss.str();
+    ss >> value;
+  }
+  return s;
 }
 
 rational operator+(rational rhs) { return rhs; }

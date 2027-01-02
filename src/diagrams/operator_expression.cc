@@ -55,24 +55,6 @@ std::string OperatorExpression::str() const {
   return join(str_vec, "\n");
 }
 
-OperatorExpression operator*(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs *= rhs;
-  return lhs;
-}
-
-OperatorExpression operator+(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs += rhs;
-  return lhs;
-}
-
-OperatorExpression operator-(OperatorExpression lhs,
-                             const OperatorExpression &rhs) {
-  lhs -= rhs;
-  return lhs;
-}
-
 std::ostream &operator<<(std::ostream &os, const OperatorExpression &opsum) {
   os << opsum.str();
   return os;

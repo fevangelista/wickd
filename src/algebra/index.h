@@ -1,11 +1,16 @@
 #pragma once
 
+#include <algorithm>
+#include <compare>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "helpers/combinatorics.h"
 #include "helpers/hash_utils.hpp"
-#include "wickd-def.h"
+#include "helpers/orbital_space.h"
 
 /**
  * @brief A class to represent orbital indices.
@@ -24,25 +29,20 @@
 class Index {
 public:
   // ==> Constructors <==
-  Index();
+  Index() = default;
 
-  Index(int space, int p);
+  Index(int space, int p) : space_(space), pos_(p) {}
 
   // ==> Class public interface <==
 
   /// @return the orbital space type
-  int space() const { return index_.first; }
+  int space() const { return space_; }
 
   /// @return the position within a space
-  int pos() const { return index_.second; }
+  int pos() const { return pos_; }
 
-  /// Comparison operator
-  /// @return true if other index is equal to this
-  bool operator==(Index const &other) const;
-
-  /// Less than operator (used for sorting)
-  /// @return true if other index is greater to this
-  bool operator<(Index const &other) const;
+  /// Comparison operator used for sorting
+  auto operator<=>(const Index &) const = default;
 
   /// @return a string representation
   /// (e.g., for index 1 of space 'o' returns 'o1')
@@ -56,8 +56,9 @@ public:
 private:
   // ==> Class private data <==
 
-  /// Store the orbital space type and position in the space (space,p)
-  std::pair<int, int> index_;
+  /// Store the orbital space type and position in the space
+  int space_ = -1;
+  int pos_ = -1;
 };
 
 // Hash specialization for Index (pair<int,int>)
@@ -88,14 +89,48 @@ std::ostream &operator<<(std::ostream &os, const Index &idx);
 
 // Special functions
 
+/// Reindex an index, if it is in the map
+void reindex(Index &index, const index_map_t &index_map);
+
+/// Sort a vector of indices or operators and return the sign of the permutation
+/// @param get_space a function that returns the orbital space of an element
+template <class T, class GetSpace>
+int sort_and_get_sign(std::vector<T> &elements, GetSpace get_space,
+                      bool reversed = false) {
+  if (elements.size() < 2) {
+    return 1;
+  }
+
+  std::vector<std::pair<T, int>> element_pos;
+  element_pos.reserve(elements.size());
+  for (int n = 0; const auto &element : elements) {
+    element_pos.emplace_back(element, n++);
+  }
+  // when reversed == false, we sort in increasing order
+  // when reversed == true, we sort in decreasing order
+  if (reversed) {
+    std::ranges::sort(element_pos, std::ranges::greater{});
+  } else {
+    std::ranges::sort(element_pos);
+  }
+  // only the permutations of fermionic operators contribute to the sign
+  std::vector<int> perm;
+  elements.clear();
+  for (const auto &[element, pos] : element_pos) {
+    elements.push_back(element);
+    if (orbital_subspaces->is_fermionic(std::invoke(get_space, element))) {
+      perm.push_back(pos);
+    }
+  }
+  return permutation_sign(perm);
+}
+
 /// Canonicalize a set of indices and return the sign of the permutation. Only
 /// the permutations of fermionic indices contribute to the sign
-scalar_t canonicalize_indices(std::vector<Index> &indices, bool reversed);
-
-/// A function that takes two lists of indices and creates a index map for the
-/// second list that voids duplicates
-index_map_t remap(const std::vector<Index> &idx_vec1,
-                  const std::vector<Index> &idx_vec2);
+inline int canonicalize_indices(std::vector<Index> &indices,
+                                bool reversed = false) {
+  return sort_and_get_sign(indices, &Index::space, reversed);
+}
 
 /// Helper function that counts the number of spaces in a vector of indices
 std::vector<int> num_indices_per_space(const std::vector<Index> &indices);

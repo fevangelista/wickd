@@ -5,15 +5,29 @@
 #include <iostream>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <regex>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "wickd-def.h"
 
 // Returns a comma separated list of the indices
-std::string join(const std::vector<std::string> &svec,
-                 const std::string &sep = ",");
+template <std::ranges::input_range Range>
+std::string join(Range &&strings, std::string_view sep = ",") {
+  std::string result;
+  bool is_first = true;
+  for (const auto &s : strings) {
+    if (not is_first) {
+      result += sep;
+    }
+    result += s;
+    is_first = false;
+  }
+  return result;
+}
 
 /// Split indices
 std::vector<std::string> split_indices(const std::string &s);
@@ -28,11 +42,23 @@ template <class T> std::vector<T> iota_vector(size_t size, T value = T(0)) {
   return v;
 }
 
-/// Return true if a container contains a value
-template <class Container, class T>
-bool contains(const Container &container, const T &value) {
-  return std::find(container.begin(), container.end(), value) !=
-         container.end();
+/// Return true if a container contains a value (std::ranges::contains is not
+/// available in Xcode 16.0)
+template <std::ranges::input_range Range, class T>
+bool contains(const Range &range, const T &value) {
+  return std::ranges::find(range, value) != std::ranges::end(range);
+}
+
+/// Print the elements of a range as [1,2,3]
+template <std::ranges::input_range Range>
+void print_elements(const Range &range, std::string_view prefix = "") {
+  std::cout << prefix << "[";
+  std::string_view sep;
+  for (const auto &element : range) {
+    std::cout << sep << element;
+    sep = ",";
+  }
+  std::cout << "]";
 }
 
 /// A range iterator class used to loop over
