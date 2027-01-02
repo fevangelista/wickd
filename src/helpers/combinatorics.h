@@ -2,11 +2,14 @@
 
 #include <vector>
 
-/// Compute the factorial of an integer
-long long int factorial(int n);
+#include "rational.h"
+
+/// Compute the factorial of an integer. This function and the next one throw an
+/// exception if the result is too large for a rational
+rational factorial(int n);
 
 /// Compute a binomial coefficient
-long long int binomial(int n, int k);
+rational binomial(int n, int k);
 
 /// Generate all the integer partitions of the integer n
 /// For example, for n = 4 this code generates
