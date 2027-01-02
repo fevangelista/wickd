@@ -3,9 +3,6 @@
 #include <iostream>
 #include <map>
 
-#define FMT_HEADER_ONLY
-#include <fmt/core.h> // for fmt::format
-
 #include "contraction.h"
 #include "operator.h"
 #include "operator_product.h"
@@ -87,14 +84,15 @@ void print_contraction(const OperatorProduct &ops,
   // 3. Show the operator index
   std::cout << "  indices ";
   for (const auto &sqop : sqops) {
-    std::cout << fmt::format("{:3s}", sqop.index().str());
+    std::cout << std::left << std::setw(3) << sqop.index().str();
   }
+  std::cout << std::right;
   std::cout << endl;
 
   // 3. Show the permutation of the operators
   std::cout << "  order  ";
   for (int order : sign_order) {
-    std::cout << fmt::format("{:3d}", order);
+    std::cout << std::setw(3) << order;
   }
   std::cout << "\n" << endl;
 
