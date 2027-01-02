@@ -138,4 +138,4 @@ std::vector<int> num_indices_per_space(const std::vector<Index> &indices);
 /// Return the symmetry factor of a product of indices
 /// This is the product n1! x n2! x n3! x ... where ni is the number of
 /// indices that belong to orbital space i
-int symmetry_factor(const std::vector<Index> &indices);
+scalar_t symmetry_factor(const std::vector<Index> &indices);

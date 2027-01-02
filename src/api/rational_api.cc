@@ -4,37 +4,34 @@
 
 #include "diagrams/operator_expression.h"
 #include "helpers/rational.h"
+#include "python_int.h"
 
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
 void export_rational(nb::module_ &m) {
-  auto numerator = [](const rational &r) {
-    return static_cast<long long int>(r.numerator());
-  };
-  auto denominator = [](const rational &r) {
-    return static_cast<long long int>(r.denominator());
-  };
-
   nb::class_<rational>(m, "rational")
       .def(nb::init<>())
-      .def(nb::init<int>())
-      .def(nb::init<int, int>())
+      .def(nb::init<long long int>())
+      .def(nb::init<long long int, long long int>())
       .def("latex", &rational::latex)
-      .def("numerator", numerator)
-      .def("denominator", denominator)
+      .def("numerator",
+           [](const rational &r) { return to_python_int(r.numerator()); })
+      .def("denominator",
+           [](const rational &r) { return to_python_int(r.denominator()); })
       .def("__float__", &rational::to_double)
       .def(nb::self == nb::self)
       .def(
           "__eq__",
-          [](const rational &lhs, long long int rhs) {
-            return lhs == rational(rhs);
+          [](const rational &lhs, const nb::int_ &rhs) {
+            return lhs.denominator() == 1 and
+                   to_python_int(lhs.numerator()).equal(rhs);
           },
-          nb::is_operator())
+          nb::is_operator()) // Python defines != from ==
       .def("__hash__",
-           [=](const rational &r) {
-             const nb::int_ num(numerator(r));
-             const nb::int_ den(denominator(r));
+           [](const rational &r) {
+             const nb::int_ num = to_python_int(r.numerator());
+             const nb::int_ den = to_python_int(r.denominator());
              // equal to a Python int, so the hash must be the same
              return r.denominator() == 1
                         ? PyObject_Hash(num.ptr())
