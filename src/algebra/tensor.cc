@@ -24,7 +24,7 @@ std::vector<std::pair<int, int>> Tensor::signature() const {
   return result;
 }
 
-int Tensor::symmetry_factor() const {
+scalar_t Tensor::symmetry_factor() const {
   return ::symmetry_factor(upper_) * ::symmetry_factor(lower_);
 }
 

@@ -68,7 +68,7 @@ public:
   std::vector<std::pair<int, int>> signature() const;
 
   /// Return the symmetry factor of this tensor
-  int symmetry_factor() const;
+  scalar_t symmetry_factor() const;
 
   /// Comparison operator used for sorting
   bool operator<(Tensor const &other) const;
