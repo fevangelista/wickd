@@ -1,6 +1,7 @@
 """Sanity checks for newly exposed accessors/operators on Operator and Equation."""
 import math
 
+import pytest
 import wickd as w
 
 
@@ -43,10 +44,18 @@ def test_operator_factor():
     f = op.factor()
     assert isinstance(f, w.rational)
 
-    # a factorial that does not fit in a 32-bit integer
+    # 13! is the first factorial that needs more than 32 bits
     op = w.Operator("T13", [0, 13], [1, 0])
     assert op.factor().numerator() == 1
     assert op.factor().denominator() == math.factorial(13)
+
+    # 21! is the first one that needs more than 64 bits
+    op = w.Operator("T21", [0, 21], [1, 0])
+    if w.use_boost_1024_int():
+        assert op.factor().denominator() == math.factorial(21)
+    else:
+        with pytest.raises(OverflowError):
+            op.factor()
 
 
 def test_operator_adjoint():

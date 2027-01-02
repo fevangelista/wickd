@@ -78,7 +78,7 @@ rational_t digits_to_integer(const std::string &s) {
 
 } // namespace
 
-rational::rational(rational_t numerator) : numerator_(numerator) {}
+rational::rational(rational_t numerator) : rational(numerator, 1) {}
 
 rational::rational(rational_t numerator, rational_t denominator)
     : numerator_(numerator), denominator_(denominator) {
@@ -211,6 +211,13 @@ void rational::reduce() {
   if (denominator_ == 0) {
     throw std::runtime_error("rational: division by zero");
   }
+#if !USE_BOOST_1024_INT
+  // the smallest integer is not valid, because its opposite overflows
+  constexpr auto min = std::numeric_limits<rational_t>::min();
+  if (numerator_ == min or denominator_ == min) {
+    throw_overflow();
+  }
+#endif
   if (denominator_ < 0) {
     numerator_ = -numerator_;
     denominator_ = -denominator_;
