@@ -65,7 +65,7 @@ pip install --no-build-isolation -ve .
 
 - Python ≥ 3.10
 - macOS or Linux
-- [Boost](https://www.boost.org/) *(optional)* — enables 1024-bit integer arithmetic for large prefactors; the library builds and runs without it
+- [Boost](https://www.boost.org/) *(optional)* — enables 1024-bit integer arithmetic for large prefactors; the library builds and runs without it, and raises an `OverflowError` if a prefactor does not fit in 64-bit integers
 
 ## Testing
 

@@ -1,4 +1,6 @@
 """Sanity checks for newly exposed accessors/operators on Operator and Equation."""
+import math
+
 import wickd as w
 
 
@@ -40,6 +42,11 @@ def test_operator_factor():
     op = w.Operator("T1", [0, 1], [1, 0])
     f = op.factor()
     assert isinstance(f, w.rational)
+
+    # a factorial that does not fit in a 32-bit integer
+    op = w.Operator("T13", [0, 13], [1, 0])
+    assert op.factor().numerator() == 1
+    assert op.factor().denominator() == math.factorial(13)
 
 
 def test_operator_adjoint():

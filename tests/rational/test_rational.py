@@ -54,3 +54,66 @@ def test_rational_new_operators():
     assert neg == w.rational(-3, 4)
     assert -neg == w.rational(3, 4)
     assert -w.rational(0, 1) == w.rational(0, 1)
+
+
+def test_rational_division():
+    """The denominator is always positive, and cannot be zero"""
+    assert w.rational(1) / w.rational(-2) == w.rational(-1, 2)
+    assert repr(w.rational(-3) / w.rational(-6)) == "rational(1,2)"
+
+    with pytest.raises(RuntimeError, match="division by zero"):
+        w.rational(1) / w.rational(0)
+    with pytest.raises(RuntimeError, match="division by zero"):
+        w.rational(1, 0)
+    with pytest.raises(RuntimeError, match="division by zero"):
+        w.make_rational("1/0")
+
+
+def test_rational_large_integers():
+    """Results that are too large are never silently wrong"""
+    n = 2**31 - 1
+    r = w.rational(1, n)
+    assert repr(r * r) == f"rational(1,{n**2})"
+    # common factors are cancelled before multiplying
+    assert (r * r) * w.make_rational(str(n**2)) == w.rational(1)
+    assert r * r + r * r - r * r == r * r
+
+    if w.use_boost_1024_int():
+        assert repr(r * r * r) == f"rational(1,{n**3})"
+        assert w.make_rational("007") == w.rational(7)
+    else:
+        with pytest.raises(OverflowError):
+            r * r * r
+        with pytest.raises(OverflowError):
+            r * r + w.rational(1, 2**31 - 2)
+        with pytest.raises(OverflowError):
+            w.make_rational("99999999999999999999")
+
+
+def test_rational_comparison():
+    assert w.rational(4, 2) == 2
+    assert w.rational(1, 2) != 1
+    assert w.rational(1) != None
+    assert w.rational(1) != "1"
+    # equal numbers have the same hash
+    assert len({w.rational(1, 2), w.rational(2, 4), w.rational(3), 3}) == 2
+
+
+def test_rational_output():
+    # the sign is shown if this is not the first term
+    assert w.rational(2).latex(True) == "2"
+    assert w.rational(2).latex(False) == "+2"
+    assert w.rational(-2).latex(False) == "-2"
+    assert w.rational(3, 2).latex(False) == "+\\frac{3}{2}"
+    assert w.rational(2).str() == "2"
+
+
+def test_rational_in_expression():
+    """The terms after the first one always have a sign"""
+    w.reset_space()
+    w.add_space("o", "fermion", "occupied", ["i", "j"])
+    w.add_space("v", "fermion", "unoccupied", ["a", "b"])
+    expr = w.string_to_expr("2 f^{o0}_{v0}\n3 t^{o0}_{v0}")
+    assert expr.latex(" ") == "2 {f}^{i}_{a} +3 {t}^{i}_{a}"
+    with pytest.raises(RuntimeError, match="division by zero"):
+        w.expression("1/0 t^{v0}_{o0}")
