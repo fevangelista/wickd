@@ -126,7 +126,7 @@ nanobind_add_module(
   ${SRC_LIST}
 )
 
-target_include_directories(_wickd PRIVATE src src/algebra src/diagrams)
+target_include_directories(_wickd PRIVATE src)
 target_link_libraries(_wickd PRIVATE Threads::Threads)
 
 # Install directive for scikit-build-core

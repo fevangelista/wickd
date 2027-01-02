@@ -331,7 +331,7 @@ def test_wick_theorem_14():
 
 
 def test_print(capfd):
-    """The coefficients that are printed are those of the result"""
+    """The details of each contraction are printed also in the default mode"""
     initialize()
     for single_threaded in (True, False):
         wt = w.WickTheorem()
@@ -340,6 +340,7 @@ def test_print(capfd):
         expr = wt.contract(w.op("t", ["v+ v+ o o"]), 4, 4)
         assert str(expr) == "1/4 t^{o0,o1}_{v0,v1} a+(v0) a+(v1) a-(o1) a-(o0)"
         output = capfd.readouterr().out
+        assert "Contraction: 1  Operator rank: 4" in output
         assert f"term: {expr}" in output
 
 

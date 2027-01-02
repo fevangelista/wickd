@@ -28,11 +28,6 @@ public:
   /// Return a vector of pairs of creation/annihilation operators
   const graph_matrix_t &elements() const { return elements_; }
 
-  /// Return a pair of creation/annihilation operators in space
-  const std::pair<int, int> &elements(int space) const {
-    return elements_[space];
-  }
-
   /// Return the number of creation operators in space
   int cre(int space) const { return elements_[space].first; }
 
@@ -52,6 +47,10 @@ public:
   /// Return the number of creation + annilation operators represented by this
   /// graph matrix in a given space
   int num_ops(int space) const { return cre(space) + ann(space); }
+
+  /// Return true if this graph matrix has at least as many operators of each
+  /// type as another one
+  bool contains(const GraphMatrix &other) const;
 
   /// Comparison operators used for sorting
   auto operator<=>(const GraphMatrix &) const = default;
@@ -85,10 +84,6 @@ int sum_num_ops(const std::vector<GraphMatrix> &graph_matrix);
 
 /// Return a nice string representation of a vector of graph matrices
 std::string to_string(const std::vector<GraphMatrix> &elements_vec);
-
-std::string signature(const GraphMatrix &graph_matrix);
-
-std::string signature(const std::vector<GraphMatrix> &elements_vec);
 
 /// Hash function for GraphMatrix
 template <> struct ankerl::unordered_dense::hash<GraphMatrix> {

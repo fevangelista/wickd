@@ -1,140 +1,38 @@
 #include <algorithm>
 #include <atomic>
 #include <future>
-#include <iomanip>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <thread>
-
-#include "helpers/unordered_dense.h"
 
 #include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
 #include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
 #include "helpers/timer.hpp"
 
-#include "contraction.h"
-#include "operator.h"
-#include "operator_expression.h"
-
-#include "../algebra/expression.h"
-#include "../algebra/sqoperator.h"
-#include "../algebra/tensor.h"
-#include "../algebra/term.h"
-
 #include "wick_theorem.h"
-
-#define PRINT(detail, code)                                                    \
-  if (print_ >= detail) {                                                      \
-    code                                                                       \
-  }
-
-void print_key(std::tuple<int, int, bool, int> key, int n);
-void print_key(OpKey key, int n);
-void print_contraction(const OperatorProduct &ops,
-                       const std::vector<Tensor> &tensors,
-                       const std::vector<std::vector<bool>> &bit_map_vec,
-                       const std::vector<SQOperator> &sqops,
-                       const std::vector<int> sign_order);
-
-void print_contraction_graph(const OperatorProduct &ops,
-                             const CompositeContraction &contractions,
-                             const std::vector<int> ops_perm,
-                             const std::vector<int> contr_perm);
-
-std::string contraction_signature(const OperatorProduct &ops,
-                                  const CompositeContraction &contractions,
-                                  const std::vector<int> &ops_perm,
-                                  const std::vector<int> &contr_perm);
-
-using namespace std;
+#include "wick_theorem_helpers.h"
 
 Expression WickTheorem::process_contractions(scalar_t factor,
-                                             const OperatorProduct &ops,
-                                             const int minrank,
-                                             const int maxrank) {
-  PRINT(PrintLevel::Summary,
-        std::cout << "\n- Step 3. Processing contractions" << std::endl;)
-
-  Expression result;
-
-  // loop over all contractions and keep those with the correct rank
-  // contraction_vec stores a list of elementary contractions appearing
-  // in a term
-  int nprocessed = 0;
-  int ops_rank = ops.num_ops();
-  for (const auto &contraction_vec : contractions_) {
-    int contr_rank = 0;
-    for (int c : contraction_vec) {
-      contr_rank += elementary_contractions_[c].num_ops();
-    }
-    int term_rank = ops_rank - contr_rank;
-
-    if ((term_rank >= minrank) and (term_rank <= maxrank)) {
-      nprocessed++;
-      PRINT(PrintLevel::Basic,
-            cout << "\n\n  Contraction: " << nprocessed
-                 << "  Operator rank: " << ops_rank - contr_rank << endl;)
-
-      CompositeContraction contraction;
-      for (int c : contraction_vec) {
-        contraction.push_back(elementary_contractions_[c]);
-      }
-
-      timer tc;
-      const auto [best_ops, best_contractions, sign] =
-          do_canonicalize_graph_
-              ? canonicalize_contraction_graph(ops, contraction)
-              : std::make_tuple(ops, canonical_contraction_order(contraction),
-                                scalar_t(1));
-      timers_["canonicalize_contraction_graph"] += tc.get();
-
-      timer te;
-      std::pair<SymbolicTerm, scalar_t> term_factor =
-          evaluate_contraction(best_ops, best_contractions, factor * sign);
-      timers_["evaluate_contraction"] += te.get();
-
-      SymbolicTerm &term = term_factor.first;
-      scalar_t canonicalize_factor = term.canonicalize();
-      canonicalize_factor *= term_factor.second;
-      result += {term, canonicalize_factor};
-      // result.add(
-      // std::make_pair(term, term_factor.second * canonicalize_factor));
-
-      PRINT(PrintLevel::Summary,
-            Term t(canonicalize_factor, term);
-            cout << "\n    term: " << t << endl;)
-    }
+                                             const OperatorProduct &ops) {
+  if (prints(PrintLevel::Summary)) {
+    std::cout << "\n- Step 3. Processing contractions" << std::endl;
   }
-  if (nprocessed == 0) {
-    PRINT(PrintLevel::Summary, std::cout << "\n  No contractions generated\n"
-                                         << std::endl;)
-  }
-  return result;
-}
 
-Expression WickTheorem::process_contractions_threads(scalar_t factor,
-                                                     const OperatorProduct &ops,
-                                                     const int minrank,
-                                                     const int maxrank) {
-  PRINT(PrintLevel::Summary,
-        std::cout << "\n- Step 3. Processing contractions" << std::endl;)
-
-  const int ops_rank = ops.num_ops();
   const std::size_t ncontractions = contractions_.size();
 
   // Use at most one thread per core. Messages are written to std::cout while a
   // contraction is processed, so use only the calling thread when printing
   const std::size_t max_workers =
-      print_ == PrintLevel::None
-          ? std::max(1u, std::thread::hardware_concurrency())
-          : 1;
+      single_threaded_ or print_ != PrintLevel::None
+          ? 1
+          : std::max(1u, std::thread::hardware_concurrency());
   const std::size_t nworkers = std::min(ncontractions, max_workers);
 
   // Every contraction writes only to its own slot, so that the results can be
   // combined in the same order no matter which worker produced them
-  std::vector<Expression> results(ncontractions);
+  std::vector<std::pair<SymbolicTerm, scalar_t>> results(ncontractions);
 
   // Each worker takes the next available contraction until none are left and
   // returns its own timers. The workers must not touch timers_, because
@@ -144,8 +42,7 @@ Expression WickTheorem::process_contractions_threads(scalar_t factor,
     std::map<std::string, double> timers;
     for (std::size_t i = next_contraction++; i < ncontractions;
          i = next_contraction++) {
-      results[i] = process_single_contraction(
-          ops, contractions_[i], minrank, maxrank, factor, ops_rank, timers);
+      results[i] = process_single_contraction(ops, i, factor, timers);
     }
     return timers;
   };
@@ -175,101 +72,55 @@ Expression WickTheorem::process_contractions_threads(scalar_t factor,
   }
 
   // Check if any contractions were processed
-  if (ncontractions == 0) {
-    PRINT(PrintLevel::Summary, std::cout << "\n  No contractions generated\n"
-                                         << std::endl;)
+  if (ncontractions == 0 and prints(PrintLevel::Summary)) {
+    std::cout << "\n  No contractions generated\n" << std::endl;
   }
 
   return result;
 }
 
-Expression WickTheorem::process_single_contraction(
-    const OperatorProduct &ops, const std::vector<int> &contraction_vec,
-    const int minrank, const int maxrank, const scalar_t factor,
-    const int ops_rank, std::map<std::string, double> &timers) {
-  Expression result;
-  int contr_rank = 0;
-  for (int c : contraction_vec) {
-    contr_rank += elementary_contractions_[c].num_ops();
-  }
-  int term_rank = ops_rank - contr_rank;
-
-  if ((term_rank >= minrank) and (term_rank <= maxrank)) {
-
-    CompositeContraction contraction;
-    for (int c : contraction_vec) {
-      contraction.push_back(elementary_contractions_[c]);
-    }
-
-    timer tc;
-    const auto [best_ops, best_contractions, sign] =
-        do_canonicalize_graph_
-            ? canonicalize_contraction_graph(ops, contraction)
-            : std::make_tuple(ops, canonical_contraction_order(contraction),
-                              scalar_t(1));
-    timers["canonicalize_contraction_graph"] += tc.get();
-
-    timer te;
-    std::pair<SymbolicTerm, scalar_t> term_factor =
-        evaluate_contraction(best_ops, best_contractions, factor * sign);
-    timers["evaluate_contraction"] += te.get();
-
-    SymbolicTerm &term = term_factor.first;
-    scalar_t canonicalize_factor = term.canonicalize();
-    canonicalize_factor *= term_factor.second;
-    result += {term, canonicalize_factor};
-    // result += (std::make_pair(term, canonicalize_factor));
-    // // result.add(
-    // std::make_pair(term, term_factor.second * canonicalize_factor));
-
-    PRINT(PrintLevel::Summary,
-          Term t(canonicalize_factor, term);
-          cout << "\n    term: " << t << endl;)
-  }
-  return result;
-}
-
-std::string contraction_signature(const OperatorProduct &ops,
-                                  const CompositeContraction &contractions,
-                                  const std::vector<int> &ops_perm,
-                                  const std::vector<int> &contr_perm) {
-
-  std::string s;
-  int nops = ops.size();
-  for (int i = 0; i < nops; i++) {
-    s += ops[ops_perm[i]].label();
-    s += signature(ops[ops_perm[i]].graph_matrix());
+std::pair<SymbolicTerm, scalar_t> WickTheorem::process_single_contraction(
+    const OperatorProduct &ops, std::size_t n, scalar_t factor,
+    std::map<std::string, double> &timers) const {
+  CompositeContraction contraction;
+  for (int c : contractions_[n]) {
+    contraction.push_back(elementary_contractions_[c]);
   }
 
-  // 2. Compare contractions
-  int ncontr = contractions.size();
-  for (int i = 0; i < ncontr; i++) {
-    for (int j = 0; j < nops; j++) {
-      s += signature(contractions[contr_perm[i]][ops_perm[j]]);
-    }
+  if (prints(PrintLevel::Basic)) {
+    std::cout << "\n\n  Contraction: " << n + 1
+              << "  Operator rank: " << ops.num_ops() - contraction.num_ops()
+              << std::endl;
   }
-  return s;
+
+  timer tc;
+  const auto [best_ops, best_contractions, sign] =
+      do_canonicalize_graph_
+          ? canonicalize_contraction_graph(ops, contraction)
+          : std::make_tuple(ops, canonical_contraction_order(contraction), 1);
+  timers["canonicalize_contraction_graph"] += tc.get();
+
+  timer te;
+  std::pair<SymbolicTerm, scalar_t> term_factor =
+      evaluate_contraction(best_ops, best_contractions, factor * sign);
+  timers["evaluate_contraction"] += te.get();
+
+  term_factor.second *= term_factor.first.canonicalize();
+
+  if (prints(PrintLevel::Summary)) {
+    std::cout << "\n    term: " << Term(term_factor.second, term_factor.first)
+              << std::endl;
+  }
+  return term_factor;
 }
 
 std::pair<SymbolicTerm, scalar_t>
 WickTheorem::evaluate_contraction(const OperatorProduct &ops,
                                   const CompositeContraction &contractions,
-                                  scalar_t factor) {
+                                  scalar_t factor) const {
   // 1. Get the Tensor objects and SQOperator vector corresponding to the
   // uncontracted term
-  auto tensors_sqops_op_map = contraction_tensors_sqops(ops);
-  std::vector<Tensor> &tensors = std::get<0>(tensors_sqops_op_map);
-  std::vector<SQOperator> &sqops = std::get<1>(tensors_sqops_op_map);
-
-  // this map takes the operator index (op), orbital space (s), the sqop type
-  // (true = cre, false = ann), and an index and maps it to the operators as
-  // they are stored in a vector:
-  //
-  //  ankerl::unordered_dense::map<OpKey, int> op_map;
-  //  key = {v, s, creation, i}
-  //
-  ankerl::unordered_dense::map<OpKey, int> &op_map =
-      std::get<2>(tensors_sqops_op_map);
+  auto [tensors, sqops, op_legs] = contraction_tensors_sqops(ops);
 
   // 2. Apply the contractions to the second quantized operators and add new
   // tensors (density matrices, cumulants)
@@ -279,9 +130,6 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
 
   // a counter to keep track of the positions assigned to operators
   int sorted_position = 0;
-
-  // a counter that keeps track of the number of sq operators contracted
-  int nsqops_contracted = 0;
 
   // a sign factor that keeps into account a negative sign introduced by
   // sorting the operators in a unoccupied-unoccupied contraction
@@ -305,14 +153,13 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
       throw std::runtime_error(
           "WickTheorem::evaluate_contraction: empty elementary contraction");
     }
-    nsqops_contracted += rank;
 
     // find the position of the creation operators
     std::vector<int> pos_cre_sqops =
-        elements_vec_to_pos(contraction, ops_offset, op_map, true);
+        elements_vec_to_pos(contraction, ops_offset, op_legs, true);
     // find the position of the annihilation operators
     std::vector<int> pos_ann_sqops =
-        elements_vec_to_pos(contraction, ops_offset, op_map, false);
+        elements_vec_to_pos(contraction, ops_offset, op_legs, false);
 
     if (static_cast<int>(pos_cre_sqops.size() + pos_ann_sqops.size()) != rank) {
       throw std::runtime_error(
@@ -337,10 +184,9 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
     // contraction may span several spaces only when all of them are general.
     SpaceType dmstruc = orbital_subspaces->space_type(spaces[0]);
     if (spaces.size() > 1) {
-      const bool all_general =
-          std::all_of(spaces.begin(), spaces.end(), [](int s) {
-            return orbital_subspaces->space_type(s) == SpaceType::General;
-          });
+      const bool all_general = std::ranges::all_of(spaces, [](int s) {
+        return orbital_subspaces->space_type(s) == SpaceType::General;
+      });
       if (not all_general) {
         throw std::runtime_error(
             "WickTheorem::evaluate_contraction: a multi-space contraction "
@@ -351,7 +197,7 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
 
     // The sign of a swap of two operators of this contraction
     const int exchange_sign =
-        orbital_subspaces->field_type(spaces[0]) == FieldType::Fermion ? -1 : 1;
+        orbital_subspaces->is_fermionic(spaces[0]) ? -1 : 1;
 
     // Pairwise contractions creation-annihilation:
     // ________
@@ -399,7 +245,7 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
         lower.push_back(sqops[a].index());
       }
       // reverse the lower indices
-      std::reverse(lower.begin(), lower.end());
+      std::ranges::reverse(lower);
       // prepare the label
       std::string label;
       if (rank == 2) {
@@ -424,21 +270,24 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
 
   // assign an order to the uncontracted operators
   // creation operators come before annihilation operators
+  std::vector<SQOperator> uncontracted_sqops;
   for (SQOperatorType type :
        {SQOperatorType::Creation, SQOperatorType::Annihilation}) {
     for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
-      for (int i = 0; i < sqops.size(); i++) {
+      for (std::size_t i = 0; i < sqops.size(); i++) {
         if ((sign_order[i] == -1) and (sqops[i].index().space() == s) and
             (sqops[i].type() == type)) {
           sign_order[i] = sorted_position;
           sorted_position += 1;
+          uncontracted_sqops.push_back(sqops[i]);
         }
       }
     }
   }
 
-  PRINT(PrintLevel::Basic,
-        print_contraction(ops, tensors, bit_map_vec, sqops, sign_order);)
+  if (prints(PrintLevel::Basic)) {
+    print_contraction(tensors, bit_map_vec, sqops, sign_order);
+  }
 
   // only the permutations of fermionic operators contribute to the sign
   std::vector<int> fermionic_sign_order;
@@ -449,19 +298,8 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
   }
   int sign = unoccupied_sign * permutation_sign(fermionic_sign_order);
 
-  PRINT(PrintLevel::All, PRINT_ELEMENTS(sign_order, "\n  positions: "););
-
-  std::vector<std::pair<int, SQOperator>> sorted_sqops;
-  sorted_position = 0;
-  for (const auto &sqop : sqops) {
-    sorted_sqops.push_back(std::make_pair(sign_order[sorted_position], sqop));
-    sorted_position += 1;
-  }
-  std::sort(sorted_sqops.begin(), sorted_sqops.end());
-
-  sqops.clear();
-  for (int i = nsqops_contracted; i < sorted_sqops.size(); ++i) {
-    sqops.push_back(sorted_sqops[i].second);
+  if (prints(PrintLevel::All)) {
+    print_elements(sign_order, "\n  positions: ");
   }
 
   // find the combinatorial factor associated with this contraction
@@ -472,52 +310,46 @@ WickTheorem::evaluate_contraction(const OperatorProduct &ops,
   for (const auto &tensor : tensors) {
     term.add(tensor);
   }
-  for (const auto &sqop : sqops) {
-    term.add(sqop);
-  }
+  term.add(uncontracted_sqops);
   for (const auto &op : ops) {
     factor *= op.factor();
   }
 
   term.reindex(pair_contraction_reindex_map);
 
-  PRINT(PrintLevel::Summary,
-        cout << "  sign =                 " << sign << endl;
-        cout << "  factor =               " << factor.repr() << endl;
-        cout << "  combinatorial factor = " << comb_factor.repr() << endl;);
+  if (prints(PrintLevel::Summary)) {
+    std::cout << "  sign =                 " << sign << std::endl;
+    std::cout << "  factor =               " << factor.repr() << std::endl;
+    std::cout << "  combinatorial factor = " << comb_factor.repr() << std::endl;
+  }
 
-  return std::make_pair(term, sign * factor * comb_factor);
-}
-
-static inline OpKey make_op_key(int v, int s, bool creation, int i) {
-  return {static_cast<uint16_t>(v), static_cast<uint16_t>(s),
-          static_cast<uint16_t>(creation ? 1 : 0), static_cast<uint16_t>(i)};
+  return {term, sign * factor * comb_factor};
 }
 
 std::tuple<std::vector<Tensor>, std::vector<SQOperator>,
-           ankerl::unordered_dense::map<OpKey, int>>
-WickTheorem::contraction_tensors_sqops(const OperatorProduct &ops) {
+           std::vector<WickTheorem::OpLegs>>
+WickTheorem::contraction_tensors_sqops(const OperatorProduct &ops) const {
 
   std::vector<SQOperator> sqops;
   std::vector<Tensor> tensors;
-  ankerl::unordered_dense::map<OpKey, int> op_map;
+  std::vector<OpLegs> op_legs(ops.size());
 
-  index_counter ic(orbital_subspaces->num_spaces());
+  std::vector<int> index_count(orbital_subspaces->num_spaces(), 0);
 
   // Loop over all operators
   int n = 0;
-  for (int o = 0, maxo = ops.size(); o < maxo; o++) {
-    const auto &op = ops[o];
+  for (int o = 0; const auto &op : ops) {
     // Loop over creation operators (lower indices)
     std::vector<Index> lower;
     for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
+      op_legs[o].cre[s] = {n, n + op.cre(s)};
       for (int c = 0; c < op.cre(s); c++) {
-        Index idx(s, ic.next_index(s)); // get next available index
+        Index idx(s, index_count[s]++); // get next available index
         sqops.push_back(SQOperator(SQOperatorType::Creation, idx));
         lower.push_back(idx);
-        auto key = make_op_key(o, s, true, c);
-        op_map[key] = n;
-        PRINT(PrintLevel::All, print_key(key, n););
+        if (prints(PrintLevel::All)) {
+          print_key(o, s, true, c, n);
+        }
         n += 1;
       }
     }
@@ -527,41 +359,45 @@ WickTheorem::contraction_tensors_sqops(const OperatorProduct &ops) {
     // need to reverse the upper indices of the tensor, see below)
     std::vector<Index> upper;
     for (int s = orbital_subspaces->num_spaces() - 1; s >= 0; s--) {
+      op_legs[o].ann[s] = {n, n + op.ann(s)};
       for (int a = op.ann(s) - 1; a >= 0; a--) {
-        Index idx(s, ic.next_index(s)); // get next available index
+        Index idx(s, index_count[s]++); // get next available index
         sqops.push_back(SQOperator(SQOperatorType::Annihilation, idx));
         upper.push_back(idx);
-        auto key = make_op_key(o, s, false, a);
-        op_map[key] = n;
-        PRINT(PrintLevel::All, print_key(key, n););
+        if (prints(PrintLevel::All)) {
+          print_key(o, s, false, a, n);
+        }
         n += 1;
       }
     }
 
     // reverse the order of the upper indices
-    std::reverse(upper.begin(), upper.end());
+    std::ranges::reverse(upper);
     tensors.push_back(
         Tensor(op.label(), lower, upper, SymmetryType::Antisymmetric));
+    o += 1;
   }
-  return make_tuple(tensors, sqops, op_map);
+  return {tensors, sqops, op_legs};
 }
 
-std::vector<int> WickTheorem::elements_vec_to_pos(
-    const ElementaryContraction &elements_vec,
-    std::vector<GraphMatrix> &ops_offset,
-    ankerl::unordered_dense::map<OpKey, int> &op_map, bool creation) {
+std::vector<int>
+WickTheorem::elements_vec_to_pos(const ElementaryContraction &elements_vec,
+                                 std::vector<GraphMatrix> &ops_offset,
+                                 const std::vector<OpLegs> &op_legs,
+                                 bool creation) const {
 
   std::vector<int> result;
 
   const auto spaces = elements_vec.spaces_in_elementary_contraction();
 
-  PRINT(PrintLevel::All, cout << "\n  GraphMatrix to position:" << endl;);
+  if (prints(PrintLevel::All)) {
+    std::cout << "\n  GraphMatrix to position:" << std::endl;
+  }
 
   // Loop over all graph matrices. Creation operators are laid out with spaces
   // in ascending order, while annihilation operators use descending space
   // order. This is the same ordering used by contraction_tensors_sqops.
-  for (int v = 0; v < elements_vec.size(); v++) {
-    const auto &graph_matrix = elements_vec[v];
+  for (int v = 0; const auto &graph_matrix : elements_vec) {
     for (int p = 0; p < static_cast<int>(spaces.size()); ++p) {
       const int space_pos =
           creation ? p : static_cast<int>(spaces.size()) - p - 1;
@@ -572,16 +408,18 @@ std::vector<int> WickTheorem::elements_vec_to_pos(
       // offset records legs already consumed by earlier contractions.
       const int ops_off =
           creation ? ops_offset[v].cre(s) : ops_offset[v].ann(s);
-      for (int i = 0; i < nops; i++) {
-        auto key = make_op_key(v, s, creation, ops_off + i);
-        if (op_map.count(key) == 0) {
-          PRINT(PrintLevel::All, print_key(key, -1););
-          throw std::runtime_error(
-              "WickTheorem::elements_vec_to_pos: operator position not found");
-        }
-        const int sqop_pos = op_map[key];
+      const auto [begin, end] =
+          creation ? op_legs[v].cre[s] : op_legs[v].ann[s];
+      if (ops_off + nops > end - begin) {
+        throw std::runtime_error(
+            "WickTheorem::elements_vec_to_pos: operator position not found");
+      }
+      for (int i = ops_off; i < ops_off + nops; i++) {
+        const int sqop_pos = creation ? begin + i : end - 1 - i;
         result.push_back(sqop_pos);
-        PRINT(PrintLevel::All, print_key(key, sqop_pos););
+        if (prints(PrintLevel::All)) {
+          print_key(v, s, creation, i, sqop_pos);
+        }
       }
 
       // Update the offset independently for every operator and space.
@@ -591,13 +429,14 @@ std::vector<int> WickTheorem::elements_vec_to_pos(
         ops_offset[v].set_ann(s, ops_off + nops);
       }
     }
+    v += 1;
   }
   return result;
 }
 
-scalar_t
-WickTheorem::combinatorial_factor(const OperatorProduct &ops,
-                                  const CompositeContraction &contractions) {
+scalar_t WickTheorem::combinatorial_factor(
+    const OperatorProduct &ops,
+    const CompositeContraction &contractions) const {
 
   scalar_t factor = 1;
 
@@ -610,11 +449,11 @@ WickTheorem::combinatorial_factor(const OperatorProduct &ops,
   // for each contraction find the combinatorial factor associated to
   // permutations of contracted indices
   for (const auto &contraction : contractions) {
-    for (int v = 0; v < contraction.size(); v++) {
+    for (std::size_t v = 0; v < contraction.size(); v++) {
       const auto &graph_matrix = contraction[v];
       for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
-        const auto &[kcre, kann] = graph_matrix.elements(s);
-        const auto &[ncre, nann] = free_graph_matrix[v].elements(s);
+        const auto &[kcre, kann] = graph_matrix.elements()[s];
+        const auto &[ncre, nann] = free_graph_matrix[v].elements()[s];
         factor *= binomial(ncre, kcre);
         factor *= binomial(nann, kann);
       }

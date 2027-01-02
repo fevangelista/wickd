@@ -3,20 +3,14 @@
 #include <iostream>
 #include <map>
 
-#include "contraction.h"
-#include "operator.h"
-#include "operator_product.h"
-#include "wick_theorem.h"
-
-#include "../algebra/sqoperator.h"
-#include "../algebra/tensor.h"
+#include "wick_theorem_helpers.h"
 
 using namespace std;
 
 void print_contraction_graph(const OperatorProduct &ops,
                              const CompositeContraction &contractions,
-                             const std::vector<int> ops_perm,
-                             const std::vector<int> contr_perm) {
+                             const std::vector<int> &ops_perm,
+                             const std::vector<int> &contr_perm) {
 
   std::vector<GraphMatrix> op_graph_matrix_vec;
   for (int o : ops_perm) {
@@ -38,24 +32,16 @@ void print_contraction_graph(const OperatorProduct &ops,
   cout << endl;
 }
 
-void print_key(std::tuple<int, int, bool, int> key, int n) {
-  cout << "key[graph_matrix = " << std::get<0>(key)
-       << ", space = " << std::get<1>(key)
-       << ", creation = " << std::get<2>(key) << ", num = " << std::get<3>(key)
-       << "] -> " << n << endl;
-}
-
-void print_key(OpKey key, int n) {
-  cout << "key[graph_matrix = " << key.v << ", space = " << key.s
-       << ", creation = " << key.creation << ", num = " << key.i << "] -> " << n
+void print_key(int v, int s, bool creation, int i, int n) {
+  cout << "key[graph_matrix = " << v << ", space = " << s
+       << ", creation = " << creation << ", num = " << i << "] -> " << n
        << endl;
 }
 
-void print_contraction(const OperatorProduct &ops,
-                       const std::vector<Tensor> &tensors,
+void print_contraction(const std::vector<Tensor> &tensors,
                        const std::vector<std::vector<bool>> &bit_map_vec,
                        const std::vector<SQOperator> &sqops,
-                       const std::vector<int> sign_order) {
+                       const std::vector<int> &sign_order) {
   std::string pre("          ");
   // 1. Draw the contraction legs
   for (const auto &bit_map : bit_map_vec) {
@@ -98,8 +84,8 @@ void print_contraction(const OperatorProduct &ops,
 
   // 5. Show the indices of the tensors involved
   std::map<Index, int> index_map;
-  for (int k = 0; k < sqops.size(); k++) {
-    index_map[sqops[k].index()] = k;
+  for (int k = 0; const auto &sqop : sqops) {
+    index_map[sqop.index()] = k++;
   }
   for (const auto &tensor : tensors) {
     std::vector<int> indices(index_map.size(), 0);
