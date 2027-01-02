@@ -63,10 +63,10 @@ public:
 /// Print to an output stream
 std::ostream &operator<<(std::ostream &os, const Expression &sum);
 
-/// The syntax used to input a tensor expression
-enum class TensorSyntax { wickd, TCE };
-
-///// Create a sum from a string
+/// Create a sum from a string that contains one or more terms, for example
+///     f^{o0}_{v0} - 1/2 t^{o0,o1}_{v0,v1} { a+(v0) a-(o0) }
+/// A string that is empty or contains only white space gives an empty sum. This
+/// function throws an exception if any part of the string cannot be converted
 Expression make_expression(std::string_view s, SymmetryType symmetry);
 
 Expression make_operator_expr(const std::string &label,

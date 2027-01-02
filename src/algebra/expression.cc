@@ -179,12 +179,12 @@ Expression make_operator_expr(const std::string &label,
                               scalar_t coefficient) {
   Expression result;
   for (const std::string &s : components) {
-    auto s_vec = split(s);
+    const auto operators = parse_operators(s);
 
     std::vector<int> cre_count(orbital_subspaces->num_spaces(), 0);
     std::vector<int> ann_count(orbital_subspaces->num_spaces(), 0);
-    for (const auto &s : s_vec) {
-      int space = orbital_subspaces->label_to_space(s[0]);
+    for (const auto &[space_label, is_creation] : operators) {
+      int space = orbital_subspaces->label_to_space(space_label);
       ann_count[space] += 1;
     }
 
@@ -192,9 +192,9 @@ Expression make_operator_expr(const std::string &label,
     std::vector<Index> ann;
 
     // parse "v+ o"
-    for (const auto &s : s_vec) {
-      int space = orbital_subspaces->label_to_space(s[0]);
-      if (s.size() == 2) {
+    for (const auto &[space_label, is_creation] : operators) {
+      int space = orbital_subspaces->label_to_space(space_label);
+      if (is_creation) {
         auto idx = Index(space, cre_count[space]);
         cre.push_back(idx);
         cre_count[space] += 1;
@@ -204,9 +204,8 @@ Expression make_operator_expr(const std::string &label,
         ann.push_back(idx);
       }
     }
-    Term term;
+    SymbolicTerm term;
     term.set_normal_ordered(normal_ordered);
-    term.set(coefficient);
     for (const auto &c : cre) {
       term.add(SQOperator(SQOperatorType::Creation, c));
     }
@@ -216,54 +215,96 @@ Expression make_operator_expr(const std::string &label,
     std::reverse(std::begin(ann), std::end(ann));
     Tensor tensor(label, cre, ann, symmetry);
     term.add(tensor);
-    result.add(term);
+    result.add(term, coefficient);
   }
   return result;
 }
 
 Expression make_expression(std::string_view s, SymmetryType symmetry) {
+  // The text is read from left to right, one token at a time. Each token can be
+  // preceded by white space. These are the tokens of a term like
+  //     - 1/2 T^{o0,o1}_{v0,v1} { a+(v0) a+(v1) a-(o1) a-(o0) }
+  static const std::regex space_re(R"(\s*)");
+  static const std::regex sign_re(R"(\s*([+-]))");
+  static const std::regex number_re(R"(\s*(\d+(?:\/\d+)?))");
+  static const std::regex tensor_re(
+      R"(\s*\*?\s*([a-zA-Z_]\w*\^\{[\w\s,]*\}_\{[\w\s,]*\}(?:\[[ASN*,]+\])?))");
+  static const std::regex operator_re(R"(\s*\*?\s*[ab]([+-])\((\w+)\))");
+  static const std::regex open_brace_re(R"(\s*\*?\s*\{)");
+  static const std::regex close_brace_re(R"(\s*\})");
 
-  TensorSyntax syntax = TensorSyntax::wickd;
+  const char *pos = s.data();
+  const char *const end = s.data() + s.size();
+  std::cmatch match;
+
+  // If the next token matches the regular expression, go past it
+  auto read = [&](const std::regex &re) {
+    if (not std::regex_search(pos, end, match, re,
+                              std::regex_constants::match_continuous)) {
+      return false;
+    }
+    pos = match[0].second;
+    return true;
+  };
+
+  // All the text must be part of a token. Ignoring the rest would silently
+  // change the expression
+  auto throw_unexpected = [&]() {
+    throw std::runtime_error("\nCould not convert the string \"" +
+                             std::string(s) +
+                             "\" to an expression. Unexpected text: \"" +
+                             std::string(pos, end) + "\"");
+  };
+
   Expression sum;
-
-  // if we have an empty string, do not parse it (the code below would interpret
-  // it as the term 1)
-  if (s.size() == 0)
+  if (s.empty()) {
     return sum;
-
-  std::regex factor_re, operator_re, normal_ordered_re, tensor_re;
-  if (syntax == TensorSyntax::wickd) {
-    tensor_re = std::regex(R"(([a-zA-Z0-9]+\^\{[\w,\d]*\}_\{[\w,\d]*\}(?:\[[A-SN*,]+\])?))");
-    operator_re = std::regex(R"([ab]([+-]{1,1})\(([\w\d]*)\))");
-    factor_re = std::regex(R"(^\s*([+-]?\d*\/?\d*)\s*)");
-    normal_ordered_re = std::regex(R"((?:\{(?:\s*a[+-]\([\w\d]+\))+\s*\}))");
   }
+  bool is_first_term = true;
+  read(space_re);
+  while (pos != end) {
+    // 1. Read the factor. A sign separates a term from the previous one
+    scalar_t factor(1);
+    if (read(sign_re)) {
+      factor = scalar_t(match[1] == "-" ? -1 : 1);
+    } else if (not is_first_term) {
+      throw_unexpected();
+    }
+    const bool has_number = read(number_re);
+    if (has_number) {
+      factor *= make_rational_from_str(match[1]);
+    }
 
-  auto tensors = findall(s, tensor_re);
+    // 2. Read the tensors and the operators. In a normal ordered term, all the
+    // operators are inside one pair of braces
+    SymbolicTerm term;
+    bool inside_braces = false;
+    while (true) {
+      if (not inside_braces and read(tensor_re)) {
+        term.add(make_tensor_from_str(match[1], symmetry));
+      } else if ((inside_braces or not term.normal_ordered()) and
+                 read(operator_re)) {
+        const auto type = match[1] == "+" ? SQOperatorType::Creation
+                                          : SQOperatorType::Annihilation;
+        term.add(SQOperator(type, make_index_from_str(match[2])));
+      } else if (term.nops() == 0 and not inside_braces and
+                 read(open_brace_re)) {
+        inside_braces = true;
+        term.set_normal_ordered(true);
+      } else if (term.nops() > 0 and inside_braces and read(close_brace_re)) {
+        inside_braces = false;
+      } else {
+        break;
+      }
+    }
+    const bool is_empty = term.tensors().empty() and term.nops() == 0;
+    if (inside_braces or (is_empty and not has_number)) {
+      throw_unexpected();
+    }
 
-  // use the normal_ordered_re to check if the string is already normal ordered
-  auto is_normal_ordered =
-      std::regex_search(s.begin(), s.end(), normal_ordered_re);
-
-  SymbolicTerm term;
-  term.set_normal_ordered(is_normal_ordered);
-  for (const auto &t : tensors) {
-    term.add(make_tensor_from_str(t, symmetry));
+    sum.add(term, factor);
+    is_first_term = false;
+    read(space_re);
   }
-
-  auto operators = findall(s, operator_re);
-
-  for (size_t n = 0; n < operators.size(); n += 2) {
-    SQOperatorType type = operators[n] == "+" ? SQOperatorType::Creation
-                                              : SQOperatorType::Annihilation;
-    Index index = make_index_from_str(operators[n + 1]);
-    term.add(SQOperator(type, index));
-  }
-
-  auto factor_vec = findall(s, factor_re);
-  scalar_t factor = make_rational_from_str(factor_vec[0]);
-
-  sum.add(term, factor);
-
   return sum;
 }

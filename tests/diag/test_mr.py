@@ -193,7 +193,7 @@ def test_mr1():
     wt = w.WickTheorem()
     val = wt.contract(w.rational(1), Faa @ T1aa, 0, 0)
     ref = w.utils.string_to_expr(
-        """eta1^{a1}_{a0} f^{a0}_{a2} gamma1^{a2}_{a3} t^{a3}_{a1}"
+        """eta1^{a1}_{a0} f^{a0}_{a2} gamma1^{a2}_{a3} t^{a3}_{a1}
 f^{a1}_{a0} lambda2^{a0,a3}_{a1,a2} t^{a2}_{a3}"""
     )
     print_comparison(val, ref)

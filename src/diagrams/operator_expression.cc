@@ -80,13 +80,12 @@ make_diag_operator_expression(const std::string &label,
   OperatorExpression result;
 
   for (const std::string &s : components) {
-    auto s_vec = findall(s, std::regex(R"(([a-zA-Z][+^]?))"));
     std::vector<int> cre(orbital_subspaces->num_spaces());
     std::vector<int> ann(orbital_subspaces->num_spaces());
 
-    for (auto const &el : s_vec) {
-      int space = orbital_subspaces->label_to_space(el[0]);
-      if (el.size() > 1) {
+    for (const auto &[space_label, is_creation] : parse_operators(s)) {
+      int space = orbital_subspaces->label_to_space(space_label);
+      if (is_creation) {
         cre[space] += 1;
       } else {
         ann[space] += 1;

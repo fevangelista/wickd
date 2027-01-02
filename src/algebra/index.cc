@@ -54,8 +54,9 @@ scalar_t canonicalize_indices(std::vector<Index> &indices, bool reversed) {
 }
 
 Index make_index_from_str(const std::string &s) {
+  static const std::regex index_re("([a-zA-Z])[_]?(\\d+)");
   std::smatch sm;
-  auto m = std::regex_match(s, sm, std::regex("([a-zA-Z])[_]?(\\d+)"));
+  auto m = std::regex_match(s, sm, index_re);
   if (not m) {
     throw std::runtime_error("\nCould not convert the string " + s +
                              " to an Index object");
