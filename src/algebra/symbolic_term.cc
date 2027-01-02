@@ -110,6 +110,9 @@ void SymbolicTerm::sort_tensors() {
 
 #define NEW_CANONICALIZATION 1
 scalar_t SymbolicTerm::canonicalize() {
+  for (const auto &sqop : operators_) {
+    orbital_subspaces->check_space(sqop.index().space());
+  }
   scalar_t factor(1);
 
 //

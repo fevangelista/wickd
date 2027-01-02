@@ -1,5 +1,6 @@
 #include <cassert>
 #include <numeric>
+#include <stdexcept>
 
 #include "graph_matrix.h"
 #include "helpers/helpers.h"
@@ -11,7 +12,14 @@ GraphMatrix::GraphMatrix() {}
 
 GraphMatrix::GraphMatrix(const std::vector<int> &cre,
                          const std::vector<int> &ann) {
-  for (int i = 0; i < orbital_subspaces->num_spaces(); i++) {
+  const std::size_t num_spaces = orbital_subspaces->num_spaces();
+  if (cre.size() != num_spaces or ann.size() != num_spaces) {
+    throw std::runtime_error("GraphMatrix: the number of creation and "
+                             "annihilation operators must be given for each of "
+                             "the " +
+                             std::to_string(num_spaces) + " orbital spaces");
+  }
+  for (std::size_t i = 0; i < num_spaces; i++) {
     elements_[i] = std::make_pair(cre[i], ann[i]);
   }
 }

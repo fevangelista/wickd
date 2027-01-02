@@ -107,6 +107,7 @@ index_map_t remap(const std::vector<Index> &idx_vec1,
 std::vector<int> num_indices_per_space(const std::vector<Index> &indices) {
   std::vector<int> counter(orbital_subspaces->num_spaces());
   for (const auto &index : indices) {
+    orbital_subspaces->check_space(index.space());
     counter[index.space()] += 1;
   }
   return counter;
