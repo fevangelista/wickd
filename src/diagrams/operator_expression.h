@@ -32,25 +32,9 @@ public:
     return expr;
   }
 
-  using Algebra<OperatorExpression, OperatorProduct, scalar_t>::operator*=;
-  using Algebra<OperatorExpression, OperatorProduct, scalar_t>::is_equal;
-  using Algebra<OperatorExpression, OperatorProduct, scalar_t>::terms;
-
   /// Return a string representation of the operator
   std::string str() const;
 };
-
-/// multiplication
-OperatorExpression operator*(OperatorExpression lhs,
-                             const OperatorExpression &rhs);
-
-/// addition
-OperatorExpression operator+(OperatorExpression lhs,
-                             const OperatorExpression &rhs);
-
-/// subtraction
-OperatorExpression operator-(OperatorExpression lhs,
-                             const OperatorExpression &rhs);
 
 /// Write a string representation of the operator to a stream
 std::ostream &operator<<(std::ostream &os, const OperatorExpression &opsum);

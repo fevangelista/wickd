@@ -74,7 +74,7 @@ void export_OperatorExpression(nb::module_ &m) {
       .def(
           "__eq__",
           [](const OperatorExpression &rhs, const OperatorExpression &lhs) {
-            return rhs.is_equal(lhs);
+            return rhs == lhs;
           },
           nb::is_operator())
       .def("__repr__", &OperatorExpression::str)

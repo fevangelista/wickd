@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <ostream>
+#include <string>
 
 /// USE_BOOST_1024_INT is set to true by CMake if boost is found
 /// otherwise, we use long long int.
@@ -38,6 +39,9 @@ public:
   rational_t denominator() const;
   /// return this converted to a double
   double to_double() const;
+  /// return this as a decimal number with the given number of decimals, or with
+  /// all the digits of a double if these decimals are not enough
+  std::string to_decimal(int decimals) const;
   /// return a (nice) string representation, and optionally show the sign
   std::string str(bool sign = false) const;
   /// return a string representation

@@ -1,42 +1,23 @@
 #include <algorithm>
 
-#include "helpers/combinatorics.h"
-#include "helpers/helpers.h"
-#include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
-
 #include "symbolic_term.h"
 
-using namespace std;
-
-auto is_fermionic_operator_pair = [](SQOperator const &a, SQOperator const &b) {
-  return a.field_type() == FieldType::Fermion and
-         b.field_type() == FieldType::Fermion;
-};
-
-void recursive_vacuum_normal_order(
+static void recursive_vacuum_normal_order(
     const SymbolicTerm &term, scalar_t c,
-    vector<pair<SymbolicTerm, scalar_t>> &new_terms,
+    std::vector<std::pair<SymbolicTerm, scalar_t>> &new_terms,
     bool only_same_index_contractions) {
   const auto &ops = term.ops();
-  const int n = static_cast<int>(ops.size());
-  // if there are no operators, we are done
-  if (n == 0) {
-    new_terms.push_back({term, c});
-    return;
-  }
 
   // check that the term is valid (no adjacent identical fermionic operators)
-  bool valid = has_no_adjacent_identical_terms<SQOperator>(
-      ops, is_fermionic_operator_pair);
-
-  if (not valid)
+  const auto identical = std::ranges::adjacent_find(
+      ops, [](SQOperator const &a, SQOperator const &b) {
+        return a == b and a.field_type() == FieldType::Fermion;
+      });
+  if (identical != ops.end())
     return;
 
   // find the first pair of operators that are not in normal order
-  auto it = std::adjacent_find(
-      ops.begin(), ops.end(),
-      [](SQOperator const &a, SQOperator const &b) { return b < a; });
+  const auto it = std::ranges::adjacent_find(ops, std::ranges::greater{});
   const bool is_normal_ordered = (it == ops.end());
 
   if (is_normal_ordered) {
@@ -67,12 +48,6 @@ void recursive_vacuum_normal_order(
         std::vector<SQOperator> cont_ops;
         cont_ops.insert(cont_ops.end(), ops.begin(), ops.begin() + pos);
         cont_ops.insert(cont_ops.end(), ops.begin() + pos + 2, ops.end());
-        // for (int i = 0; i < pos; i++) {
-        //   cont_ops.push_back(ops[i]);
-        // }
-        // for (int i = pos + 2; i < n; i++) {
-        //   cont_ops.push_back(ops[i]);
-        // }
         auto removed_term = SymbolicTerm(false, cont_ops, term.tensors());
         // add the delta tensor if the indices are different
         if (not is_same_index) {
@@ -95,14 +70,3 @@ SymbolicTerm::vacuum_normal_order(bool only_same_index_contractions) const {
                                 only_same_index_contractions);
   return new_terms;
 }
-
-// std::vector<std::pair<SymbolicTerm, scalar_t>>
-// SymbolicTerm::normal_order(bool only_same_index_contractions) const {
-//   // Step 1. Generating elementary contractions
-//   // std::vector<ElementaryContraction> contr_vec;
-//   // for (int s = 0; s < orbital_subspaces->num_spaces(); s++) {
-//   // }
-//   auto new_term = *this;
-//   new_term.set_normal_ordered(true);
-//   return {{new_term, 1}};
-// }

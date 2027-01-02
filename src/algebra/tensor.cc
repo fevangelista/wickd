@@ -1,27 +1,18 @@
 #include <algorithm>
-#include <iostream>
+#include <array>
+#include <ranges>
 #include <regex>
+#include <stdexcept>
+#include <string_view>
 
 #include "helpers/helpers.h"
-#include "helpers/orbital_space.h"
-
 #include "tensor.h"
-#include "wickd-def.h"
-
-Tensor::Tensor(const std::string &label, const std::vector<Index> &lower,
-               const std::vector<Index> &upper, SymmetryType symmetry)
-    : label_(label), lower_(lower), upper_(upper), symmetry_(symmetry) {}
 
 std::vector<std::pair<int, int>> Tensor::signature() const {
-  std::vector<std::pair<int, int>> result(orbital_subspaces->num_spaces(),
-                                          std::pair(0, 0));
-  for (const Index &idx : upper_) {
-    orbital_subspaces->check_space(idx.space());
-    result[idx.space()].first += 1;
-  }
-  for (const Index &idx : lower_) {
-    orbital_subspaces->check_space(idx.space());
-    result[idx.space()].second += 1;
+  std::vector<std::pair<int, int>> result;
+  for (const auto [num_upper, num_lower] : std::views::zip(
+           num_indices_per_space(upper_), num_indices_per_space(lower_))) {
+    result.emplace_back(num_upper, num_lower);
   }
   return result;
 }
@@ -30,136 +21,75 @@ scalar_t Tensor::symmetry_factor() const {
   return ::symmetry_factor(upper_) * ::symmetry_factor(lower_);
 }
 
-bool Tensor::operator<(Tensor const &other) const {
-  if (label_ < other.label_) return true;
-  if (label_ > other.label_) return false;
-  if (lower_ < other.lower_) return true;
-  if (lower_ > other.lower_) return false;
-  if (upper_ < other.upper_) return true;
-  if (upper_ > other.upper_) return false;
-  if (symmetry_ < other.symmetry_) return true;
-  if (symmetry_ > other.symmetry_) return false;
-  return is_complex_conjugate_ < other.is_complex_conjugate_;
-}
-
-bool Tensor::operator==(Tensor const &other) const {
-  return (label_ == other.label_) and (lower_ == other.lower_) and
-         (upper_ == other.upper_) and (symmetry_ == other.symmetry_) and
-         (is_complex_conjugate_ == other.is_complex_conjugate_);
-}
-
 std::vector<Index> Tensor::indices() const {
-  std::vector<Index> vec;
-  for (const Index &idx : upper_) {
-    vec.push_back(idx);
-  }
-  for (const Index &idx : lower_) {
-    vec.push_back(idx);
-  }
+  std::vector<Index> result(upper_);
+  result.insert(result.end(), lower_.begin(), lower_.end());
   // Remove repeated indices
-  std::sort(vec.begin(), vec.end());
-  vec.erase(std::unique(vec.begin(), vec.end()), vec.end());
-  return vec;
-}
-
-void Tensor::reindex(index_map_t &idx_map) {
-  for (Index &idx : upper_) {
-    if (idx_map.count(idx) > 0) {
-      idx = idx_map[idx];
-    }
-  }
-  for (Index &idx : lower_) {
-    if (idx_map.count(idx) > 0) {
-      idx = idx_map[idx];
-    }
-  }
-}
-
-scalar_t Tensor::canonicalize() {
-  if (symmetry_ == SymmetryType::Nonsymmetric) {
-    return scalar_t(1);
-  }
-  scalar_t sign = 1;
-  auto upper_indices = this->upper();
-  sign *= canonicalize_indices(upper_indices, false);
-  auto lower_indices = this->lower();
-  sign *= canonicalize_indices(lower_indices, false);
-  this->set_upper(upper_indices);
-  this->set_lower(lower_indices);
-  return (symmetry_ == SymmetryType::Antisymmetric) ? sign : scalar_t(1);
-}
-
-Tensor Tensor::adjoint() const {
-  Tensor result(*this);
-  result.set_lower(this->lower());
-  result.set_upper(this->upper());
-  result.is_complex_conjugate_ = not this->is_complex_conjugate_;
+  std::ranges::sort(result);
+  const auto repeated = std::ranges::unique(result);
+  result.erase(repeated.begin(), repeated.end());
   return result;
 }
 
+void Tensor::reindex(const index_map_t &idx_map) {
+  for (Index &idx : upper_) {
+    ::reindex(idx, idx_map);
+  }
+  for (Index &idx : lower_) {
+    ::reindex(idx, idx_map);
+  }
+}
+
+int Tensor::canonicalize() {
+  if (symmetry_ == SymmetryType::Nonsymmetric) {
+    return 1;
+  }
+  const int sign = canonicalize_indices(upper_) * canonicalize_indices(lower_);
+  return symmetry_ == SymmetryType::Antisymmetric ? sign : 1;
+}
+
+Tensor Tensor::adjoint() const {
+  return Tensor(label_, lower_, upper_, symmetry_, not is_complex_conjugate_);
+}
+
 std::string Tensor::str() const {
-  std::vector<std::string> str_vec_upper;
-  std::vector<std::string> str_vec_lower;
-  for (const Index &index : upper_) {
-    str_vec_upper.push_back(index.str());
-  }
-  for (const Index &index : lower_) {
-    str_vec_lower.push_back(index.str());
-  }
-  std::string base = label_ + "^{" + join(str_vec_upper, ",") + "}_{" +
-                     join(str_vec_lower, ",") + "}";
   // Emit modifiers only when non-default (default: Antisymmetric, not conjugate)
-  bool non_default_sym = (symmetry_ != SymmetryType::Antisymmetric);
-  bool non_default_conj = is_complex_conjugate_;
-  if (non_default_sym || non_default_conj) {
-    std::string sym_char;
-    if (symmetry_ == SymmetryType::Symmetric) {
-      sym_char = "S";
-    } else if (symmetry_ == SymmetryType::Nonsymmetric) {
-      sym_char = "N";
-    } else {
-      sym_char = "A";
-    }
-    std::string modifier = sym_char;
-    if (non_default_conj) {
-      modifier += ",*";
-    }
-    base += "[" + modifier + "]";
+  std::string modifier;
+  if (symmetry_ != SymmetryType::Antisymmetric or is_complex_conjugate_) {
+    // one letter for each value of SymmetryType
+    constexpr std::string_view symmetry_letters = "SAN";
+    modifier = std::string("[") +
+               symmetry_letters[std::to_underlying(symmetry_)] +
+               (is_complex_conjugate_ ? ",*]" : "]");
   }
-  return base;
+  const auto upper = join(upper_ | std::views::transform(&Index::str));
+  const auto lower = join(lower_ | std::views::transform(&Index::str));
+  return label_ + "^{" + upper + "}_{" + lower + "}" + modifier;
 }
 
 std::string Tensor::latex() const {
-  std::vector<std::string> str_vec_upper;
-  std::vector<std::string> str_vec_lower;
-  for (const Index &index : upper_) {
-    str_vec_upper.push_back(index.latex());
-  }
-  for (const Index &index : lower_) {
-    str_vec_lower.push_back(index.latex());
-  }
+  constexpr std::array<std::string_view, 24> greek{
+      "alpha", "beta",    "gamma",   "delta", "epsilon", "zeta",
+      "eta",   "theta",   "iota",    "kappa", "lambda",  "mu",
+      "nu",    "xi",      "omicron", "pi",    "rho",     "sigma",
+      "tau",   "upsilon", "phi",     "chi",   "psi",     "omega"};
 
   // read the label. Here we try to separate the name (e.g., lambda) from the
   // subscript (eg. 1). For greek letters we omit the subscript. Labels with a
   // different form (e.g., T2a) are not modified.
-  std::smatch sm;
-  auto m = std::regex_match(label_, sm, std::regex("([a-zA-Z]+)[_]?(\\d+)?"));
-  std::string symbol = m ? sm[1].str() : label_;
-  std::string raw_subscript = m ? sm[2].str() : "";
-  std::vector<std::string> greek{"alpha",  "beta", "gamma", "delta", "epsilon",
-                                 "zeta",   "eta",  "theta", "iota",  "kappa",
-                                 "lambda", "mu",   "nu",    "xi",    "omicron",
-                                 "pi",     "rho",  "sigma", "tau",   "upsilon",
-                                 "phi",    "chi",  "psi",   "omega"};
-  bool is_greek_symbol =
-      (std::find(greek.begin(), greek.end(), symbol) != greek.end());
-  std::string prefix = is_greek_symbol ? "{\\" : "{";
-  std::string subscript =
-      is_greek_symbol
-          ? ""
-          : (raw_subscript.size() == 0 ? "" : "_{" + raw_subscript + "}");
-  return prefix + symbol + subscript + "}^{" + join(str_vec_upper, " ") +
-         "}_{" + join(str_vec_lower, " ") + "}";
+  static const std::regex label_re("([a-zA-Z]+)[_]?(\\d+)?");
+  std::string symbol = label_;
+  if (std::smatch sm; std::regex_match(label_, sm, label_re)) {
+    symbol = sm[1].str();
+    if (contains(greek, symbol)) {
+      symbol.insert(0, "\\");
+    } else if (sm[2].matched) {
+      symbol += "_{" + sm[2].str() + "}";
+    }
+  }
+  const auto upper = join(upper_ | std::views::transform(&Index::latex), " ");
+  const auto lower = join(lower_ | std::views::transform(&Index::latex), " ");
+  return "{" + symbol + "}^{" + upper + "}_{" + lower + "}";
 }
 
 std::ostream &operator<<(std::ostream &os, const Tensor &tensor) {
@@ -171,45 +101,34 @@ Tensor make_tensor(const std::string &label,
                    const std::vector<std::string> &lower,
                    const std::vector<std::string> &upper,
                    SymmetryType symmetry) {
-  std::vector<Index> lower_indices;
-  for (const auto &l : lower) {
-    lower_indices.emplace_back(make_index_from_str(l));
-  }
-  std::vector<Index> upper_indices;
-  for (const auto &u : upper) {
-    upper_indices.emplace_back(make_index_from_str(u));
-  }
-  return Tensor(label, lower_indices, upper_indices, symmetry);
+  auto make_indices = [](const std::vector<std::string> &strings) {
+    std::vector<Index> indices;
+    for (const auto &s : strings) {
+      indices.push_back(make_index_from_str(s));
+    }
+    return indices;
+  };
+  return Tensor(label, make_indices(lower), make_indices(upper), symmetry);
 }
 
 Tensor make_tensor_from_str(const std::string &s, SymmetryType symmetry) {
-  std::smatch sm;
   static const std::regex tensor_re(
       R"((\w+)\^\{([\w\s,]*)\}_\{([\w\s,]*)\}(?:\[([ASN*,]+)\])?)");
-  auto m = std::regex_match(s, sm, tensor_re);
-  if (not m) {
+  std::smatch sm;
+  if (not std::regex_match(s, sm, tensor_re)) {
     throw std::runtime_error("\nCould not convert the string " + s +
                              " to a Tensor object");
   }
-  std::string label = sm[1];
-  auto upper = make_indices_from_str(sm[2]);
-  auto lower = make_indices_from_str(sm[3]);
-  bool is_conjugate = false;
+  const auto upper = make_indices_from_str(sm[2]);
+  const auto lower = make_indices_from_str(sm[3]);
   // If modifiers are present, override symmetry and/or conjugate flag
-  if (sm[4].matched) {
-    std::string mods = sm[4];
-    if (mods.find('S') != std::string::npos) {
-      symmetry = SymmetryType::Symmetric;
-    } else if (mods.find('N') != std::string::npos) {
-      symmetry = SymmetryType::Nonsymmetric;
-    } else if (mods.find('A') != std::string::npos) {
-      symmetry = SymmetryType::Antisymmetric;
-    }
-    if (mods.find('*') != std::string::npos) {
-      is_conjugate = true;
-    }
+  const std::string mods = sm[4];
+  if (mods.contains('S')) {
+    symmetry = SymmetryType::Symmetric;
+  } else if (mods.contains('N')) {
+    symmetry = SymmetryType::Nonsymmetric;
+  } else if (mods.contains('A')) {
+    symmetry = SymmetryType::Antisymmetric;
   }
-  Tensor t(label, lower, upper, symmetry);
-  t.set_complex_conjugate(is_conjugate);
-  return t;
+  return Tensor(sm[1], lower, upper, symmetry, mods.contains('*'));
 }

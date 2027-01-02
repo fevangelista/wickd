@@ -5,20 +5,6 @@
 
 #include "helpers.h"
 
-std::string join(const std::vector<std::string> &strvec,
-                 const std::string &sep) {
-  if (strvec.size() == 0)
-    return std::string();
-
-  std::ostringstream ss;
-
-  std::copy(strvec.begin(), strvec.end() - 1,
-            std::ostream_iterator<std::string>(ss, sep.c_str()));
-  ss << strvec.back();
-
-  return ss.str();
-}
-
 // trim from start
 inline std::string &ltrim(std::string &s) {
   s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char c) {

@@ -73,6 +73,11 @@ public:
   /// @return the field type
   FieldType field_type(int pos) const;
 
+  /// @return true if this space is fermionic
+  bool is_fermionic(int pos) const {
+    return field_type(pos) == FieldType::Fermion;
+  }
+
   /// @return the symbol of an operator corresponding to this space
   const std::string &op_symbol(int pos) const;
 

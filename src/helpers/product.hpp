@@ -1,18 +1,14 @@
 #pragma once
 
-#include <algorithm>
+#include <initializer_list>
+#include <ranges>
 #include <vector>
 
 template <class T> class Product {
-  using prod_t = std::vector<T>;
-
 public:
-  Product() {}
-  Product(const prod_t &elements) : elements_(elements) {}
-  Product(const Product &prod) : elements_(prod.elements()) {}
+  Product() = default;
+  Product(const std::vector<T> &elements) : elements_(elements) {}
   Product(std::initializer_list<T> elements) : elements_(elements) {}
-
-  const prod_t &elements() const { return elements_; }
 
   void clear() { elements_.clear(); }
 
@@ -20,35 +16,23 @@ public:
 
   void push_back(const T &e) { elements_.push_back(e); }
 
-  bool operator<(const Product<T> &other) const {
-    return elements_ < other.elements_;
-  }
-
-  bool is_equal(const Product<T> &other) const {
-    return elements_ == other.elements_;
-  }
+  auto operator<=>(const Product &) const = default;
 
   Product adjoint() const {
-    Product d;
-    for (const auto &e : elements()) {
-      d.push_back(e.adjoint());
+    Product result;
+    for (const auto &e : elements_ | std::views::reverse) {
+      result.push_back(e.adjoint());
     }
-    std::reverse(d.begin(), d.end());
-    return d;
+    return result;
   }
 
   T &operator[](size_t n) { return elements_[n]; }
-
   const T &operator[](size_t n) const { return elements_[n]; }
 
-  typename std::vector<T>::iterator begin() { return elements_.begin(); }
-  typename std::vector<T>::const_iterator begin() const {
-    return elements_.begin();
-  }
-  typename std::vector<T>::iterator end() { return elements_.end(); }
-  typename std::vector<T>::const_iterator end() const {
-    return elements_.end();
-  }
+  auto begin() { return elements_.begin(); }
+  auto begin() const { return elements_.begin(); }
+  auto end() { return elements_.end(); }
+  auto end() const { return elements_.end(); }
 
   const std::vector<T> &vec() const { return elements_; }
   std::vector<T> &vec() { return elements_; }
@@ -63,15 +47,10 @@ public:
   }
 
 protected:
-  prod_t elements_;
+  std::vector<T> elements_;
 };
 
-template <class T> Product<T> operator*(Product<T> rhs, const Product<T> &lhs) {
-  rhs *= lhs;
-  return rhs;
-}
-
-template <class T>
-bool operator==(const Product<T> &rhs, const Product<T> &lhs) {
-  return rhs.is_equal(lhs);
+template <class T> Product<T> operator*(Product<T> lhs, const Product<T> &rhs) {
+  lhs *= rhs;
+  return lhs;
 }
