@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <ostream>
 
 /// USE_BOOST_1024_INT is set to true by CMake if boost is found
@@ -15,7 +16,9 @@ using rational_t = boost::multiprecision::int1024_t;
 using rational_t = long long int;
 #endif
 
-/// A class for rational numbers
+/// A class for rational numbers. The operations throw an exception if the
+/// denominator is zero or, without Boost, if the result does not fit in a long
+/// long int
 class rational {
 
 public:
@@ -25,8 +28,10 @@ public:
   rational(rational_t numerator, rational_t denominator);
   /// initialize with integer (numerator)
   rational(rational_t numerator);
-  /// initialize with integer (numerator)
-  rational(int numerator);
+  /// initialize with integer (numerator). Accepts any type, because with Boost
+  /// a long long int would be converted to an int
+  rational(std::integral auto numerator)
+      : numerator_(numerator), denominator_(1) {}
   /// return the numerator
   rational_t numerator() const;
   /// return the denominator
@@ -56,7 +61,7 @@ private:
   rational_t numerator_;
   /// the denominator
   rational_t denominator_;
-  /// reduce the rational number
+  /// bring to canonical form (reduced and with a positive denominator)
   void reduce();
 };
 
