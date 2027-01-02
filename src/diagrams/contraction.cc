@@ -11,6 +11,11 @@ int ElementaryContraction::num_ops() const {
                          [&](int a, const auto &b) { return a + b.num_ops(); });
 }
 
+int CompositeContraction::num_ops() const {
+  return std::accumulate(elements_.begin(), elements_.end(), 0,
+                         [&](int a, const auto &b) { return a + b.num_ops(); });
+}
+
 std::vector<int>
 ElementaryContraction::spaces_in_elementary_contraction() const {
   std::vector<int> vec;

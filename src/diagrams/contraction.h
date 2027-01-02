@@ -19,7 +19,11 @@ public:
 };
 
 /// A class to represent an elementary contraction
-class CompositeContraction : public Product<ElementaryContraction> {};
+class CompositeContraction : public Product<ElementaryContraction> {
+public:
+  /// The number of second quantization operator contracted
+  int num_ops() const;
+};
 
 /// Compare two elementary contractions in canonical port-assignment order.
 /// The operator-order vectors map each comparison position to an operator in

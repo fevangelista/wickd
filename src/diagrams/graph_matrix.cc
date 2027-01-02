@@ -28,6 +28,13 @@ int GraphMatrix::num_ops() const {
   return r;
 }
 
+bool GraphMatrix::contains(const GraphMatrix &other) const {
+  return std::ranges::equal(
+      elements_, other.elements_, [](const auto &a, const auto &b) {
+        return a.first >= b.first and a.second >= b.second;
+      });
+}
+
 GraphMatrix &GraphMatrix::operator+=(const GraphMatrix &rhs) {
   for (auto s = 0uz; s < elements_.size(); ++s) {
     elements_[s].first += rhs.elements_[s].first;
@@ -85,23 +92,4 @@ std::string to_string(const std::vector<GraphMatrix> &elements_vec) {
     lines.push_back(line);
   }
   return join(lines, "\n");
-}
-
-std::string signature(const GraphMatrix &graph_matrix) {
-  std::string str;
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    str += std::to_string(graph_matrix.cre(s));
-  }
-  for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
-    str += std::to_string(graph_matrix.ann(s));
-  }
-  return str;
-}
-
-std::string signature(const std::vector<GraphMatrix> &elements_vec) {
-  std::string s;
-  for (const auto &graph_matrix : elements_vec) {
-    s += signature(graph_matrix);
-  }
-  return s;
 }

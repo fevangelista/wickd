@@ -1,51 +1,18 @@
 #include <algorithm>
-#include <iomanip>
 #include <iostream>
+#include <numeric>
+#include <optional>
 
-#include "helpers/combinatorics.h"
 #include "helpers/helpers.h"
-#include "helpers/orbital_space.h"
-#include "helpers/stl_utils.hpp"
-
-#include "contraction.h"
-#include "operator.h"
-#include "operator_expression.h"
-
-#include "../algebra/expression.h"
-#include "../algebra/sqoperator.h"
-#include "../algebra/tensor.h"
-#include "../algebra/term.h"
 
 #include "wick_theorem.h"
+#include "wick_theorem_helpers.h"
 
-#define PRINT(detail, code)                                                    \
-  if (print_ >= detail) {                                                      \
-    code                                                                       \
-  }
-
-void print_key(std::tuple<int, int, bool, int> key, int n);
-void print_contraction(const OperatorProduct &ops,
-                       const std::vector<Tensor> &tensors,
-                       const std::vector<std::vector<bool>> &bit_map_vec,
-                       const std::vector<SQOperator> &sqops,
-                       const std::vector<int> sign_order);
-
-void print_contraction_graph(const OperatorProduct &ops,
-                             const CompositeContraction &contractions,
-                             const std::vector<int> ops_perm,
-                             const std::vector<int> contr_perm);
-
-std::string contraction_signature(const OperatorProduct &ops,
-                                  const CompositeContraction &contractions,
-                                  const std::vector<int> &ops_perm,
-                                  const std::vector<int> &contr_perm);
-
-using namespace std;
-
-std::pair<bool, scalar_t>
-is_ops_permutation_valid(const std::vector<int> &num_fermionic_ops,
-                         std::vector<int> ops_perm,
-                         const std::vector<std::vector<bool>> &permutable) {
+/// Return the sign of a permutation of operators, if it is allowed
+static std::optional<int>
+ops_permutation_sign(const std::vector<int> &num_fermionic_ops,
+                     std::vector<int> ops_perm,
+                     const std::vector<std::vector<bool>> &permutable) {
   // ok, so we are given a permutation of some operators and a matrix that tells
   // us which operators/contractions commute. Let's find out if this permutation
   // is consistent with the allowed permutations.
@@ -65,19 +32,19 @@ is_ops_permutation_valid(const std::vector<int> &num_fermionic_ops,
           sign *= 1 - 2 * ((num_fermionic_ops[ops_perm[j + 1]] *
                             num_fermionic_ops[ops_perm[j]]) %
                            2);
-          swap(ops_perm[j], ops_perm[j + 1]);
+          std::swap(ops_perm[j], ops_perm[j + 1]);
         } else {
           // this permutation is not valid
-          return std::pair(false, scalar_t(1));
+          return std::nullopt;
         }
       }
     }
   }
-  return std::pair(true, scalar_t(sign));
+  return sign;
 }
 
-bool do_contractions_commute(int i, int j, const OperatorProduct &ops,
-                             const CompositeContraction &contractions) {
+static bool do_contractions_commute(int i, int j,
+                                    const CompositeContraction &contractions) {
   // contractions commute if rearranging two operators does not change the final
   // result
   // loop over all elementary contractions
@@ -104,16 +71,22 @@ bool do_contractions_commute(int i, int j, const OperatorProduct &ops,
   return true;
 }
 
-std::tuple<OperatorProduct, CompositeContraction, scalar_t>
-WickTheorem::canonicalize_contraction_graph(
-    const OperatorProduct &ops, const CompositeContraction &contractions) {
+static std::vector<int> iota_vector(std::size_t n) {
+  std::vector<int> v(n);
+  std::iota(v.begin(), v.end(), 0);
+  return v;
+}
 
-  PRINT(PrintLevel::Detailed,
-        cout << "  Graph of the contraction to canonicalize:" << endl;
-        const auto input_ops_perm = iota_vector<int>(ops.size());
-        const auto input_contr_perm = iota_vector<int>(contractions.size());
-        print_contraction_graph(ops, contractions, input_ops_perm,
-                                input_contr_perm););
+std::tuple<OperatorProduct, CompositeContraction, int>
+WickTheorem::canonicalize_contraction_graph(
+    const OperatorProduct &ops,
+    const CompositeContraction &contractions) const {
+
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "  Graph of the contraction to canonicalize:" << std::endl;
+    print_contraction_graph(ops, contractions, iota_vector(ops.size()),
+                            iota_vector(contractions.size()));
+  }
 
   const int nops = ops.size();
 
@@ -124,20 +97,18 @@ WickTheorem::canonicalize_contraction_graph(
   for (int i = 0; i < nops; i++) {
     for (int j = 0; j < nops; j++) {
       // check if commuting operators i and j changes the contraction
-      if (do_contractions_commute(i, j, ops, contractions)) {
-        commutable[i][j] = true;
-      }
+      commutable[i][j] = do_contractions_commute(i, j, contractions);
     }
   }
 
-  PRINT(
-      PrintLevel::Detailed, cout << "\n  Commutable operator matrix:" << endl;
-      for (const auto row : commutable) {
-        cout << "    ";
-        PRINT_ELEMENTS(row);
-        cout << endl;
-      };
-      cout << endl;);
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Commutable operator matrix:" << std::endl;
+    for (const auto &row : commutable) {
+      print_elements(row, "    ");
+      std::cout << std::endl;
+    }
+    std::cout << std::endl;
+  }
 
   std::vector<int> num_fermionic_ops;
   for (const auto &op : ops) {
@@ -147,29 +118,33 @@ WickTheorem::canonicalize_contraction_graph(
   // 1. Generate all possible permutation of operators
   // these vectors store the allowed permutations
   std::vector<std::vector<int>> ops_perms;
-  std::vector<scalar_t> ops_perms_sign;
-  {
-    // Loop over all permutations of operators
-    std::vector<int> ops_perm(ops.size());
-    std::iota(ops_perm.begin(), ops_perm.end(), 0);
-    do {
-      if (const auto [is_valid, sign] =
-              is_ops_permutation_valid(num_fermionic_ops, ops_perm, commutable);
-          is_valid) {
-        ops_perms.push_back(ops_perm);
-        ops_perms_sign.push_back(sign);
-        PRINT(PrintLevel::Detailed, cout << "  Operator permutation: ";
-              PRINT_ELEMENTS(ops_perm);
-              cout << ", sign = " << sign.repr() << " (allowed)" << endl;);
+  std::vector<int> ops_perms_sign;
+
+  // Loop over all permutations of operators
+  auto ops_perm = iota_vector(nops);
+  do {
+    const auto sign =
+        ops_permutation_sign(num_fermionic_ops, ops_perm, commutable);
+    if (sign) {
+      ops_perms.push_back(ops_perm);
+      ops_perms_sign.push_back(*sign);
+    }
+    if (prints(PrintLevel::Detailed)) {
+      print_elements(ops_perm, "  Operator permutation: ");
+      if (sign) {
+        std::cout << ", sign = " << scalar_t(*sign).repr() << " (allowed)"
+                  << std::endl;
       } else {
-        PRINT(PrintLevel::Detailed, cout << "  Operator permutation: ";
-              PRINT_ELEMENTS(ops_perm); cout << " (not allowed)" << endl;);
+        std::cout << " (not allowed)" << std::endl;
       }
-    } while (std::next_permutation(ops_perm.begin(), ops_perm.end()));
+    }
+  } while (std::ranges::next_permutation(ops_perm).found);
+
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Found " << ops_perms.size()
+              << " valid operator permutations\n"
+              << std::endl;
   }
-  PRINT(PrintLevel::Detailed, cout << "\n  Found " << ops_perms.size()
-                                   << " valid operator permutations\n"
-                                   << endl;);
 
   // The graph order is lexicographic: operators first, then contractions. We
   // exploit this to consider contraction order only for operator permutations
@@ -177,14 +152,10 @@ WickTheorem::canonicalize_contraction_graph(
 
   // Pass 1: find the minimum operator sequence among all valid op permutations.
   // Cost: O(|ops_perms| × nops).
-  auto ops_seq_less = [&](int a, int b) -> bool {
-    for (int i = 0; i < nops; i++) {
-      if (ops[ops_perms[a][i]] < ops[ops_perms[b][i]])
-        return true;
-      if (ops[ops_perms[b][i]] < ops[ops_perms[a][i]])
-        return false;
-    }
-    return false; // equal
+  auto get_op = [&](int i) -> const Operator & { return ops[i]; };
+  auto ops_seq_less = [&](int a, int b) {
+    return std::ranges::lexicographical_compare(ops_perms[a], ops_perms[b], {},
+                                                get_op, get_op);
   };
 
   int min_ops_idx = 0;
@@ -204,9 +175,10 @@ WickTheorem::canonicalize_contraction_graph(
     }
   }
 
-  PRINT(PrintLevel::Detailed, cout << "  Tie set size: " << tied_ops.size()
-                                   << " op permutation(s)\n"
-                                   << endl;);
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "  Tie set size: " << tied_ops.size() << " op permutation(s)\n"
+              << std::endl;
+  }
 
   // Pass 3: sort the contractions once for each tied operator permutation.
   // This directly gives the minimum contraction sequence for that operator
@@ -234,9 +206,8 @@ WickTheorem::canonicalize_contraction_graph(
       };
 
   for (int oi : tied_ops) {
-    std::vector<int> con_perm(contractions.size());
-    std::iota(con_perm.begin(), con_perm.end(), 0);
-    std::stable_sort(con_perm.begin(), con_perm.end(), [&](int lhs, int rhs) {
+    auto con_perm = iota_vector(contractions.size());
+    std::ranges::stable_sort(con_perm, [&](int lhs, int rhs) {
       return canonical_contraction_less(contractions[lhs], ops_perms[oi],
                                         contractions[rhs], ops_perms[oi]);
     });
@@ -251,7 +222,7 @@ WickTheorem::canonicalize_contraction_graph(
   }
 
   // Get the sign associated with rearranging the operators
-  const scalar_t canonical_sign = ops_perms_sign[canonical_ops_perm_idx];
+  const int canonical_sign = ops_perms_sign[canonical_ops_perm_idx];
 
   // Get the canonical order of the operators
   OperatorProduct canonical_ops;
@@ -270,18 +241,20 @@ WickTheorem::canonicalize_contraction_graph(
     canonical_contr.push_back(permuted_contr);
   }
 
-  PRINT(PrintLevel::Detailed,
-        cout << "\n  Canonical form of the contraction:" << endl;
-        cout << "    Sign = " << canonical_sign.repr() << endl;
-        cout << "    Operator permutation: ";
-        PRINT_ELEMENTS(ops_perms[canonical_ops_perm_idx]); cout << endl;
-        cout << "    Contraction permutation: ";
-        PRINT_ELEMENTS(canonical_contr_perm); cout << endl;
-        cout << "    Graph of the canonical contraction:" << endl;
-        print_contraction_graph(ops, contractions,
-                                ops_perms[canonical_ops_perm_idx],
-                                canonical_contr_perm);
-        cout << endl;);
+  if (prints(PrintLevel::Detailed)) {
+    std::cout << "\n  Canonical form of the contraction:" << std::endl;
+    std::cout << "    Sign = " << scalar_t(canonical_sign).repr() << std::endl;
+    print_elements(ops_perms[canonical_ops_perm_idx],
+                   "    Operator permutation: ");
+    std::cout << std::endl;
+    print_elements(canonical_contr_perm, "    Contraction permutation: ");
+    std::cout << std::endl;
+    std::cout << "    Graph of the canonical contraction:" << std::endl;
+    print_contraction_graph(ops, contractions,
+                            ops_perms[canonical_ops_perm_idx],
+                            canonical_contr_perm);
+    std::cout << std::endl;
+  }
 
-  return std::make_tuple(canonical_ops, canonical_contr, canonical_sign);
+  return {canonical_ops, canonical_contr, canonical_sign};
 }
