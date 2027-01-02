@@ -48,7 +48,7 @@ void export_Expression(nb::module_ &m) {
              return result;
            })
       .def("__len__", &Expression::size)
-      .def("__eq__", &Expression::operator==)
+      .def("__eq__", &Expression::operator==, nb::is_operator())
       .def("__neg__", [](const Expression &rhs) { return -rhs; })
       .def("__add__",
            [](Expression lhs, const Expression &rhs) {

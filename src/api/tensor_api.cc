@@ -20,7 +20,9 @@ void export_Tensor(nb::module_ &m) {
                     const std::vector<Index> &, SymmetryType>())
       .def("__repr__", &Tensor::str)
       .def("__str__", &Tensor::str)
-      .def("__eq__", &Tensor::operator==)
+      .def("__eq__", &Tensor::operator==, nb::is_operator())
+      .def("__hash__",
+           [](const Tensor &t) { return hash_utils::hash_first(t); })
       .def("label", &Tensor::label)
       .def("lower", &Tensor::lower)
       .def("upper", &Tensor::upper)
