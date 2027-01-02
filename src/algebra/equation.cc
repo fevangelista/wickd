@@ -1,14 +1,15 @@
 #include <algorithm>
+#include <iomanip>
 #include <iostream>
-
-#define FMT_HEADER_ONLY
-#include <fmt/core.h> // for fmt::format
+#include <sstream>
+#include <stdexcept>
 
 #include "equation.h"
 #include "expression.h"
 #include "helpers/helpers.h"
 #include "sqoperator.h"
 #include "tensor.h"
+#include "term.h"
 #include "wickd-def.h"
 
 Equation::Equation(const SymbolicTerm &lhs, const SymbolicTerm &rhs,
@@ -41,7 +42,14 @@ std::string Equation::str() const {
   return (join(str_vec, " "));
 }
 
-std::string Equation::latex() const { return str(); }
+std::string Equation::latex() const {
+  std::string rhs_str = term_latex(factor_, rhs_, true);
+  // the right-hand side follows "+=", so omit the sign of a positive factor
+  if (rhs_str[0] == '+') {
+    rhs_str.erase(0, rhs_str[1] == ' ' ? 2 : 1);
+  }
+  return lhs_.latex() + " += " + rhs_str;
+}
 
 std::string get_unique_index(const std::string &s,
                              std::map<std::string, std::string> &index_map,
@@ -52,12 +60,42 @@ get_unique_tensor_indices(const Tensor &t,
                           std::map<std::string, std::string> &index_map,
                           std::vector<char> &unused_indices);
 
+/// Return a factor as a decimal number with the given number of decimals, or
+/// with all the digits of a double if these decimals are not enough
+static std::string to_decimal(const scalar_t &factor, int decimals) {
+  rational_t power_of_ten = 1;
+  for (int i = 0; i < decimals; ++i) {
+    power_of_ten *= 10;
+  }
+  const double value = factor.to_double();
+  const bool is_exact = power_of_ten % factor.denominator() == 0;
+  if (is_exact) {
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(decimals) << value;
+    return ss.str();
+  }
+  // use the smallest number of digits that gives back the same double
+  std::string s;
+  double x = 0;
+  for (int digits = 15; digits <= 17 and x != value; ++digits) {
+    std::stringstream ss;
+    ss << std::setprecision(digits) << value;
+    s = ss.str();
+    ss >> x;
+  }
+  return s;
+}
+
 std::string get_unique_index(const std::string &s,
                              std::map<std::string, std::string> &index_map,
                              std::vector<std::string> &unused_indices) {
   // is this index (something like "i" or "o2") in the map? If not, figure out
   // what it corresponds to.
   if (index_map.count(s) == 0) {
+    if (unused_indices.empty()) {
+      throw std::runtime_error("Equation::compile() - einsum supports at most "
+                               "52 different indices");
+    }
     // a character
     if (s.size() == 1) {
       if (std::find(unused_indices.begin(), unused_indices.end(), s) !=
@@ -102,6 +140,11 @@ std::string Equation::compile(const std::string &format) const {
   }
 
   if (format == "einsum") {
+    if (lhs().tensors().size() != 1 or lhs().nops() + rhs().nops() > 0) {
+      throw std::runtime_error(
+          "Equation::compile() - conversion to einsum requires one tensor on "
+          "the left-hand side and no second quantized operators");
+    }
     std::vector<std::string> str_vec;
     const auto &lhs_tensor = lhs().tensors()[0];
 
@@ -113,8 +156,7 @@ std::string Equation::compile(const std::string &format) const {
       lhs_tensor_label += orbital_subspaces->label(l.space());
     }
 
-    str_vec.push_back(lhs_tensor_label +
-                      " += " + fmt::format("{:.9f}", rhs_factor().to_double()) +
+    str_vec.push_back(lhs_tensor_label + " += " + to_decimal(rhs_factor(), 9) +
                       " * np.einsum(");
 
     std::map<std::string, std::string> index_map;
