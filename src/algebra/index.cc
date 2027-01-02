@@ -116,8 +116,8 @@ std::vector<int> num_indices_per_space(const std::vector<Index> &indices) {
   return counter;
 }
 
-int symmetry_factor(const std::vector<Index> &indices) {
-  int result = 1;
+scalar_t symmetry_factor(const std::vector<Index> &indices) {
+  scalar_t result = 1;
   std::vector<int> idx_per_space = num_indices_per_space(indices);
   for (int s = 0; s < orbital_subspaces->num_spaces(); ++s) {
     result *= factorial(idx_per_space[s]);
