@@ -1,3 +1,5 @@
+import math
+
 import wickd as w
 
 
@@ -214,6 +216,11 @@ def test_tensor_signature_and_symmetry_factor():
     sf = t.symmetry_factor()
     # two occupied lower indices → 2!  = 2; one upper → 1! = 1 → factor = 2
     assert sf == 2
+
+    # the factor of a 9-body tensor needs more than 32 bits
+    upper, lower = [[f"{s}{n}" for n in range(9)] for s in "ov"]
+    t = w.tensor("T9", lower, upper, w.sym.anti)
+    assert t.symmetry_factor() == math.factorial(9) ** 2
 
 
 def test_tensor_adjoint():
