@@ -152,3 +152,7 @@ def test_compile_errors():
     ((term, _),) = w.expression("t^{o0}_{v0} a+(v0) a-(o0)")
     with pytest.raises(RuntimeError, match="second quantized"):
         w.Equation(w.SymbolicTerm(), term, w.rational(1)).compile("einsum")
+    # einsum is the only format
+    (eq,) = w.expression("t^{o0}_{v0} a+(v0) a-(o0)").to_manybody_equation("r")["o|v"]
+    with pytest.raises(RuntimeError, match="not valid"):
+        eq.compile("ambit")

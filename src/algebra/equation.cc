@@ -132,13 +132,6 @@ get_unique_tensor_indices(const Tensor &t,
 }
 
 std::string Equation::compile(const std::string &format) const {
-  if (format == "ambit") {
-    std::vector<std::string> str_vec;
-    str_vec.push_back(lhs_.compile(format) + " += " + factor_.compile(format));
-    str_vec.push_back(rhs_.compile(format));
-    return (join(str_vec, " * ") + ";");
-  }
-
   if (format == "einsum") {
     if (lhs().tensors().size() != 1 or lhs().nops() + rhs().nops() > 0) {
       throw std::runtime_error(
@@ -194,7 +187,7 @@ std::string Equation::compile(const std::string &format) const {
     return join(str_vec, "");
   }
   std::string msg = "Equation::compile() - the argument '" + format +
-                    "' is not valid. Choices are 'ambit' or 'einsum'";
+                    "' is not valid. The only choice is 'einsum'";
   throw std::runtime_error(msg);
   return "";
 }

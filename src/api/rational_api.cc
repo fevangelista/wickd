@@ -16,7 +16,6 @@ void export_rational(nb::module_ &m) {
       .def(nb::init<long long int>())
       .def(nb::init<long long int, long long int>())
       .def("latex", &rational::latex)
-      .def("compile", &rational::compile)
       .def("numerator",
            [](const rational &r) { return to_python_int(r.numerator()); })
       .def("denominator",
