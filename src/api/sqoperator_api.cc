@@ -25,8 +25,12 @@ void export_SQOperator(nb::module_ &m) {
       .def("__str__", &SQOperator::str)
       .def("__lt__",
            [](const SQOperator &l, const SQOperator &r) { return l < r; })
-      .def("__eq__",
-           [](const SQOperator &l, const SQOperator &r) { return l == r; })
+      .def(
+          "__eq__",
+          [](const SQOperator &l, const SQOperator &r) { return l == r; },
+          nb::is_operator())
+      .def("__hash__",
+           [](const SQOperator &op) { return hash_utils::hash_first(op); })
       .def("latex", &SQOperator::latex)
       .def("compile", &SQOperator::compile)
       .def("normal_ordered_less", &SQOperator::normal_ordered_less)
