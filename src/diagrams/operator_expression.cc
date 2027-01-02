@@ -17,6 +17,11 @@ OperatorExpression::OperatorExpression(
 }
 
 void OperatorExpression::add2(const OperatorExpression &expr, scalar_t factor) {
+  if (&expr == this) {
+    // the terms cannot be modified while looping over them
+    *this *= scalar_t(1) + factor;
+    return;
+  }
   for (const auto &vec_dop_factor : expr.terms()) {
     add(vec_dop_factor.first, factor * vec_dop_factor.second);
   }
