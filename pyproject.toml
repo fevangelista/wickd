@@ -52,6 +52,20 @@ build-verbosity = 1
 test-command = 'pytest {project}/tests'
 test-requires = "pytest"
 
-# Needed for full C++17 support
+# Build also the PyPy wheels, which are not built by default
+enable = ["pypy", "pypy-eol"]
+
+# The orbital spaces are global variables, so wickd needs the GIL. On macOS,
+# nanobind 3.1 cannot link extensions for PyPy 3.12
+skip = "cp3??t-* pp312-*"
+
+# Build also the 32-bit wheels, which are not built by default
+[tool.cibuildwheel.linux]
+archs = ["auto", "auto32"]
+
+# The wheels work with this and all the newer versions of macOS. For this
+# reason, the code cannot use the parts of the C++23 standard library that are
+# implemented in the operating system, like std::format and std::print, which
+# require macOS 13.3 or newer
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.0"
