@@ -1,4 +1,5 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/string.h>
 
 #include "algebra/sqoperator.h"
@@ -8,13 +9,14 @@ using namespace nanobind::literals;
 
 /// Export the Indexclass
 void export_SQOperator(nb::module_ &m) {
+  using enum SQOperatorType;
   nb::enum_<FieldType>(m, "stat")
       .value("fermion", FieldType::Fermion)
       .value("boson", FieldType::Boson);
 
   nb::enum_<SQOperatorType>(m, "type")
-      .value("cre", SQOperatorType::Creation)
-      .value("ann", SQOperatorType::Annihilation);
+      .value("cre", Creation)
+      .value("ann", Annihilation);
 
   nb::class_<SQOperator>(m, "SQOperator")
       .def(nb::init<SQOperatorType, Index>())
@@ -23,14 +25,9 @@ void export_SQOperator(nb::module_ &m) {
       .def("field_type", &SQOperator::field_type)
       .def("__repr__", &SQOperator::str)
       .def("__str__", &SQOperator::str)
-      .def("__lt__",
-           [](const SQOperator &l, const SQOperator &r) { return l < r; })
-      .def(
-          "__eq__",
-          [](const SQOperator &l, const SQOperator &r) { return l == r; },
-          nb::is_operator())
-      .def("__hash__",
-           [](const SQOperator &op) { return hash_utils::hash_first(op); })
+      .def(nb::self < nb::self)
+      .def(nb::self == nb::self)
+      .def("__hash__", &hash_utils::hash_first<SQOperator>)
       .def("latex", &SQOperator::latex)
       .def("compile", &SQOperator::compile)
       .def("normal_ordered_less", &SQOperator::normal_ordered_less)
@@ -43,14 +40,10 @@ void export_SQOperator(nb::module_ &m) {
   m.def("sqoperator", &make_sqoperator, "index"_a, "type"_a);
   m.def(
       "cre",
-      [](const std::string &str) {
-        return make_sqoperator(str, SQOperatorType::Creation);
-      },
+      [](const std::string &str) { return make_sqoperator(str, Creation); },
       "index"_a);
   m.def(
       "ann",
-      [](const std::string &str) {
-        return make_sqoperator(str, SQOperatorType::Annihilation);
-      },
+      [](const std::string &str) { return make_sqoperator(str, Annihilation); },
       "index"_a);
 }

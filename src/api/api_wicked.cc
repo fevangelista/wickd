@@ -1,9 +1,8 @@
 #include <nanobind/nanobind.h>
 
-#include "helpers/combinatorics.h"
+#include "helpers/rational.h"
 
 namespace nb = nanobind;
-using namespace nb::literals;
 
 void export_combinatorics(nb::module_ &m);
 void export_OrbitalSpaceInfo(nb::module_ &m);
@@ -21,13 +20,7 @@ void export_rational(nb::module_ &m);
 
 NB_MODULE(_wickd, m) {
   m.doc() = "wickd python interface";
-  m.def("using_boost_1024_int", []() {
-#ifdef USE_BOOST_1024_INT
-    return true;
-#else
-    return false;
-#endif
-  });
+  m.def("using_boost_1024_int", &use_boost_1024_int);
   export_rational(m);
   export_combinatorics(m);
   export_OrbitalSpaceInfo(m);

@@ -2,21 +2,19 @@
 #include <nanobind/stl/map.h>
 #include <nanobind/stl/string.h>
 
-#include "diagrams/contraction.h"
-#include "diagrams/operator.h"
-#include "diagrams/operator_expression.h"
 #include "diagrams/wick_theorem.h"
 
 namespace nb = nanobind;
 using namespace nanobind::literals;
 
 void export_WickTheorem(nb::module_ &m) {
+  using enum PrintLevel;
   nb::enum_<PrintLevel>(m, "PrintLevel")
-      .value("none", PrintLevel::None)
-      .value("basic", PrintLevel::Basic)
-      .value("summary", PrintLevel::Summary)
-      .value("detailed", PrintLevel::Detailed)
-      .value("all", PrintLevel::All);
+      .value("none", None)
+      .value("basic", Basic)
+      .value("summary", Summary)
+      .value("detailed", Detailed)
+      .value("all", All);
 
   nb::class_<WickTheorem>(m, "WickTheorem")
       .def(nb::init<>(), "Constructor")

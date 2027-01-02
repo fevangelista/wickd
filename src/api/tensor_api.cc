@@ -1,4 +1,5 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -11,26 +12,26 @@ using namespace nanobind::literals;
 
 /// Export the Indexclass
 void export_Tensor(nb::module_ &m) {
+  using enum SymmetryType;
   nb::enum_<SymmetryType>(m, "sym")
-      .value("symm", SymmetryType::Symmetric)
-      .value("anti", SymmetryType::Antisymmetric)
-      .value("none", SymmetryType::Nonsymmetric);
+      .value("symm", Symmetric)
+      .value("anti", Antisymmetric)
+      .value("none", Nonsymmetric);
 
   nb::class_<Tensor>(m, "Tensor")
       .def(nb::init<const std::string &, const std::vector<Index> &,
                     const std::vector<Index> &, SymmetryType>())
       .def("__repr__", &Tensor::str)
       .def("__str__", &Tensor::str)
-      .def("__eq__", &Tensor::operator==, nb::is_operator())
-      .def("__hash__",
-           [](const Tensor &t) { return hash_utils::hash_first(t); })
+      .def(nb::self == nb::self)
+      .def("__hash__", &hash_utils::hash_first<Tensor>)
       .def("label", &Tensor::label)
       .def("lower", &Tensor::lower)
       .def("upper", &Tensor::upper)
       .def("symmetry", &Tensor::symmetry)
       .def("is_complex_conjugate", &Tensor::is_complex_conjugate)
       .def("latex", &Tensor::latex)
-      .def("__lt__", [](const Tensor &l, const Tensor &r) { return l < r; })
+      .def(nb::self < nb::self)
       .def("rank", &Tensor::rank)
       .def("indices", &Tensor::indices)
       .def("signature", &Tensor::signature)

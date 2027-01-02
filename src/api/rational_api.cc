@@ -1,7 +1,7 @@
 #include <nanobind/nanobind.h>
+#include <nanobind/operators.h>
 #include <nanobind/stl/string.h>
 
-#include "diagrams/operator.h"
 #include "diagrams/operator_expression.h"
 #include "helpers/rational.h"
 #include "python_int.h"
@@ -10,7 +10,6 @@ namespace nb = nanobind;
 using namespace nanobind::literals;
 
 void export_rational(nb::module_ &m) {
-
   nb::class_<rational>(m, "rational")
       .def(nb::init<>())
       .def(nb::init<long long int>())
@@ -21,10 +20,7 @@ void export_rational(nb::module_ &m) {
       .def("denominator",
            [](const rational &r) { return to_python_int(r.denominator()); })
       .def("__float__", &rational::to_double)
-      .def(
-          "__eq__",
-          [](const rational &lhs, const rational &rhs) { return lhs == rhs; },
-          nb::is_operator())
+      .def(nb::self == nb::self)
       .def(
           "__eq__",
           [](const rational &lhs, const nb::int_ &rhs) {
@@ -41,22 +37,17 @@ void export_rational(nb::module_ &m) {
                         ? PyObject_Hash(num.ptr())
                         : PyObject_Hash(nb::make_tuple(num, den).ptr());
            })
-      .def("__neg__", [](const rational &r) { return -r; })
-      .def("__add__",
-           [](const rational &lhs, const rational &rhs) { return lhs + rhs; })
-      .def("__sub__",
-           [](const rational &lhs, const rational &rhs) { return lhs - rhs; })
-      .def("__mul__",
-           [](const rational &lhs, const rational &rhs) { return lhs * rhs; })
+      .def(-nb::self)
+      .def(nb::self + nb::self)
+      .def(nb::self - nb::self)
+      .def(nb::self * nb::self)
       .def(
           "__mul__",
-          [](const rational &lhs, OperatorExpression rhs) {
-            rhs *= lhs;
-            return rhs;
+          [](const rational &lhs, const OperatorExpression &rhs) {
+            return rhs * lhs;
           },
           nb::is_operator())
-      .def("__truediv__",
-           [](const rational &lhs, const rational &rhs) { return lhs / rhs; })
+      .def(nb::self / nb::self)
       .def("__repr__", &rational::repr)
       .def("str", &rational::str, "sign"_a = false);
 
