@@ -447,7 +447,7 @@ std::ostream &operator<<(std::ostream &os, const SymbolicTerm &term) {
 
 std::ostream &operator<<(std::ostream &os,
                          const std::pair<SymbolicTerm, scalar_t> &term_factor) {
-  os << term_factor.second << ' ' << term_factor.second;
+  os << term_factor.second << ' ' << term_factor.first;
   return os;
 }
 

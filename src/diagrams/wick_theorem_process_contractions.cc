@@ -106,7 +106,7 @@ Expression WickTheorem::process_contractions(scalar_t factor,
       // std::make_pair(term, term_factor.second * canonicalize_factor));
 
       PRINT(PrintLevel::Summary,
-            Term t(term_factor.second * canonicalize_factor, term);
+            Term t(canonicalize_factor, term);
             cout << "\n    term: " << t << endl;)
     }
   }
@@ -226,7 +226,7 @@ Expression WickTheorem::process_single_contraction(
     // std::make_pair(term, term_factor.second * canonicalize_factor));
 
     PRINT(PrintLevel::Summary,
-          Term t(term_factor.second * canonicalize_factor, term);
+          Term t(canonicalize_factor, term);
           cout << "\n    term: " << t << endl;)
   }
   return result;
